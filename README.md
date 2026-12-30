@@ -114,7 +114,7 @@ Pestañas:
   posición/estado/equipo, con foto, escudo y la variación diaria oficial.
   Las tarjetas muestran foto, nombre, escudo, puesto, precio, aviso de
   estado, % de jugar y puntos esperados. El resto (explicación, rango,
-  lesión) está en **Ver más**. Arriba, las doce mayores subidas de hoy.
+  lesión) se abre al pulsar la tarjeta. Arriba, las doce mayores subidas de hoy.
   El % de jugar usa solo Biwenger: LaLiga Expert y Betora prohíben
   reutilizar sus alineaciones, así que el panel no las descarga.
 - **Chollos (recomendaciones)**: ranking por el motor de `analysis/engine.py`.

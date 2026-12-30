@@ -169,8 +169,9 @@ class HtmlTests(unittest.TestCase):
         }])
         self.assertIn("Pedri &lt;x&gt;", cards)
         self.assertIn("Ya", cards)
-        self.assertIn("Ver más", cards)
+        self.assertNotIn("Ver más", cards)
         self.assertIn("<details", cards)
+        self.assertIn("card-chevron", cards)
         self.assertNotIn("<x>", cards)
         market = render_market_cards([{
             "photo": None,
@@ -191,11 +192,12 @@ class HtmlTests(unittest.TestCase):
         }])
         self.assertIn("6 h", market)
         self.assertIn("Sugerida 7.000.000 €", market)
-        self.assertIn("Ver más", market)
+        self.assertNotIn("Ver más", market)
+        self.assertIn("card-chevron", market)
         self.assertIn("42%", market)
         self.assertIn("status-icon", market)
 
-    def test_compact_cards_hide_the_long_text_behind_ver_mas(self):
+    def test_compact_cards_hide_the_long_text_until_the_card_opens(self):
         html = render_player_cards([{
             "photo": "https://cdn.biwenger.com/i/p/1.png",
             "name": "Pedri",
@@ -211,15 +213,16 @@ class HtmlTests(unittest.TestCase):
             "explanation": "Estimación: lesionado. No es un once confirmado.",
             "range": "0.0–0.0 pts",
         }])
-        face, _, rest = html.partition("<details")
+        face, _, rest = html.partition('<div class="more-body">')
         self.assertIn("Pedri", face)
         self.assertIn("0%", face)
         self.assertIn("0.0 pts", face)
         self.assertIn("status-icon", face)
         self.assertIn("16.2M", html)
+        self.assertIn("card-chevron", face)
+        self.assertNotIn("Ver más", html)
         self.assertNotIn("Estimación", face)
         self.assertNotIn("Lesión muscular", face)
-        self.assertIn("Ver más", rest)
         self.assertIn("Estimación: lesionado", rest)
         self.assertIn("Lesión muscular", rest)
         soon = render_soon_cards([{
@@ -236,7 +239,8 @@ class HtmlTests(unittest.TestCase):
         }])
         self.assertIn("12 h", soon)
         self.assertIn("6.3M", soon)
-        self.assertIn("Ver más", soon)
+        self.assertNotIn("Ver más", soon)
+        self.assertIn("card-chevron", soon)
         self.assertIn("Valor: 4.1M", soon)
 
     def test_clause_gap_is_green_when_close_and_red_when_much_higher(self):
