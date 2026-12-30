@@ -142,9 +142,9 @@ img.owner-avatar {
     padding: 12px 14px; display: flex; gap: 12px; align-items: center;
     flex: 1 1 280px; min-width: min(100%, 280px);
 }
-.player-card .meta { min-width: 0; }
+.player-card .meta { min-width: 0; flex: 1; }
 .player-card .price {
-    margin-left: auto; text-align: right;
+    margin-left: auto; text-align: right; flex: 0 0 auto;
     font-family: 'Barlow Condensed', sans-serif;
     font-size: 1.35rem; font-weight: 700; color: #142033; line-height: 1.1;
 }
@@ -290,6 +290,38 @@ def render_open_cards(items: list[dict]) -> str:
             + _esc(item.get("clause"))
             + "<small>valor "
             + _esc(item.get("price"))
+            + "</small></div></div>"
+        )
+    return '<div class="soon-grid">' + "".join(cards) + "</div>"
+
+
+def render_player_cards(items: list[dict]) -> str:
+    """Tarjetas de catálogo o plantilla: foto, estado, opciones de jugar y puntos esperados."""
+    if not items:
+        return '<p class="cell-muted">No hay jugadores con estos filtros.</p>'
+    cards = []
+    for item in items:
+        status = item.get("status_label") or ""
+        chance = item.get("chance")
+        expected = item.get("expected")
+        detail = item.get("detail") or ""
+        cards.append(
+            '<div class="player-card">'
+            + photo_img(item.get("photo"), item.get("name") or "", large=True)
+            + '<div class="meta"><div><strong class="cell-primary">'
+            + _esc(item.get("name"))
+            + "</strong> "
+            + position_badge(item.get("position"))
+            + '</div><div class="cell-muted">'
+            + shield_name(item.get("team"), item.get("shield"))
+            + (" · " + _esc(status) if status else "")
+            + '</div><div class="cell-date">'
+            + _esc(detail)
+            + "</div></div>"
+            + '<div class="price">'
+            + _esc(expected if expected is not None else item.get("price"))
+            + "<small>"
+            + _esc(chance if chance is not None else "")
             + "</small></div></div>"
         )
     return '<div class="soon-grid">' + "".join(cards) + "</div>"

@@ -30,6 +30,8 @@ from analysis.bidding import (
     recommend_bid,
 )
 from analysis.clauses import find_clause_opportunities, score_opportunities
+from analysis.forecast import forecast_player
+from analysis.lineup import FORMATIONS, best_formation, suggest_lineup
 from analysis.present import (
     availability_label,
     catalog_kpis,
@@ -50,6 +52,7 @@ from biwenger.panel_ui import (
     render_clause_table,
     render_market_cards,
     render_open_cards,
+    render_player_cards,
     render_recent_clauses,
     render_riser_table,
     render_soon_cards,
@@ -201,6 +204,12 @@ def load_players():
     return parse_players(load_competition_data())
 
 
+@st.cache_data(ttl=600)
+def load_forecasts():
+    """Predicciones de la próxima jornada. No añade peticiones: usa el catálogo ya cacheado."""
+    return {player.id: forecast_player(player) for player in parse_players(load_competition_data())}
+
+
 @st.cache_resource(ttl=1800)
 def get_authed_client(email: str, password: str, league_id: str | None) -> BiwengerClient:
     """Cliente autenticado, compartido entre pestañas y reruns de Streamlit.
@@ -282,6 +291,7 @@ def players_to_dataframe(players) -> pd.DataFrame:
         fixture = p.next_fixture
         rows.append(
             {
+                "id": p.id,
                 "Foto": player_photo_url(p.id),
                 "Nombre": p.name,
                 "Escudo": team_shield_url(p.team_id),
@@ -364,17 +374,31 @@ if section == "Catálogo":
         filtered = filtered[filtered["Equipo"].str.contains(team_filter, case=False, na=False)]
 
     ordered = filtered.sort_values("Puntos", ascending=False)
-    compact_cols = [c for c in ["Foto", "Nombre", "Escudo", "Equipo", "Posición", "Precio", "Variación diaria", "Puntos"] if c in ordered.columns]
-    show_table(
-        ordered[compact_cols],
-        money_columns=["Precio"],
-        signed_money_columns=["Variación diaria"],
-        trend_color_columns=["Variación diaria"],
-        height=520,
-    )
-    with st.expander("Todas las columnas del catálogo"):
+    forecasts = load_forecasts()
+    shown = ordered.head(40)
+    cards = []
+    for _, row in shown.iterrows():
+        forecast = forecasts.get(int(row["id"])) if row.get("id") is not None else None
+        cards.append({
+            "photo": row.get("Foto"),
+            "name": row.get("Nombre"),
+            "position": row.get("Posición"),
+            "team": row.get("Equipo"),
+            "shield": row.get("Escudo"),
+            "status_label": forecast.status_label if forecast else row.get("Estado"),
+            "detail": (
+                f"{forecast.explanation} Rango {forecast.low:.1f}–{forecast.high:.1f}."
+                if forecast else ""
+            ),
+            "expected": f"{forecast.expected_points:.1f} pts" if forecast else format_euro(row.get("Precio")),
+            "chance": f"{int(round(forecast.play_chance * 100))}% jugar" if forecast else "",
+        })
+    if len(ordered) > 40:
+        st.caption(f"Mostrando 40 de {len(ordered)}. Afina el filtro para ver a un jugador concreto.")
+    show_html(render_player_cards(cards))
+    with st.expander("Tabla completa del catálogo"):
         show_table(
-            ordered,
+            ordered.drop(columns=["id"], errors="ignore"),
             money_columns=["Precio"],
             signed_money_columns=["Variación diaria"],
             trend_color_columns=["Variación diaria"],
@@ -447,8 +471,62 @@ if section == "Plantilla":
                 "en_venta": "En venta",
             }
         ).drop(columns=["id", "position", "clause_locked_until"])
-        st.caption(f"Alineación: {team_data.get('lineup', {}).get('type', '?')}")
-        show_table(team_df, money_columns=["Precio", "Cláusula"], height=450)
+        st.caption(f"Alineación guardada en Biwenger: {team_data.get('lineup', {}).get('type', '?')}. El once de abajo es solo una sugerencia: no se cambia nada en tu cuenta.")
+        forecasts = load_forecasts()
+        squad_players = [players_by_id[row["id"]] for row in rows if row.get("id") in players_by_id]
+        squad_cards = []
+        for row in rows:
+            player = players_by_id.get(row.get("id"))
+            forecast = forecasts.get(row.get("id")) if player else None
+            squad_cards.append({
+                "photo": player_photo_url(row.get("id")),
+                "name": row.get("name"),
+                "position": row.get("position_name"),
+                "team": row.get("team_name"),
+                "shield": team_shield_url(player.team_id) if player else None,
+                "status_label": forecast.status_label if forecast else "",
+                "detail": forecast.explanation if forecast else "",
+                "expected": f"{forecast.expected_points:.1f} pts" if forecast else format_euro(row.get("price")),
+                "chance": f"{int(round(forecast.play_chance * 100))}% jugar" if forecast else "",
+            })
+        show_html(render_player_cards(squad_cards))
+
+        st.markdown("#### Once sugerido")
+        st.caption("Elige formación. Se ordena por puntos esperados y deja fuera a lesionados, sancionados y descartados. Las dudas pueden entrar, y se marcan.")
+        formation_options = ["La mejor"] + list(FORMATIONS)
+        current = (team_data.get("lineup") or {}).get("type")
+        default_formation = current if current in FORMATIONS else "La mejor"
+        chosen = st.selectbox("Formación", formation_options, index=formation_options.index(default_formation), key="lineup_formation")
+        suggestion = best_formation(squad_players, forecasts) if chosen == "La mejor" else suggest_lineup(squad_players, chosen, forecasts)
+        if not suggestion["complete"]:
+            st.warning("No hay jugadores disponibles para completar esta formación: faltan " + ", ".join(suggestion["missing"]) + ".")
+        else:
+            st.caption(f"Formación {suggestion['formation']} · {suggestion['expected_points']:.1f} puntos esperados en total.")
+        lineup_cards = []
+        for item in suggestion["players"]:
+            player = item["player"]
+            forecast = item["forecast"]
+            lineup_cards.append({
+                "photo": player_photo_url(player.id),
+                "name": player.name,
+                "position": player.position_name,
+                "team": player.team_name,
+                "shield": team_shield_url(player.team_id),
+                "status_label": forecast.status_label,
+                "detail": item["why"],
+                "expected": f"{forecast.expected_points:.1f} pts",
+                "chance": f"{int(round(forecast.play_chance * 100))}% jugar",
+            })
+        show_html(render_player_cards(lineup_cards))
+        if suggestion["coach"]:
+            st.caption(f"Entrenador sugerido: {suggestion['coach'].name}.")
+        doubts = [item for item in suggestion["bench"] if item["forecast"].status != "ok"]
+        if doubts:
+            st.caption("Fuera del once, con aviso: " + ", ".join(
+                f"{item['player'].name} ({item['forecast'].status_label.lower()})" for item in doubts[:8]
+            ))
+        with st.expander("Tabla de la plantilla"):
+            show_table(team_df, money_columns=["Precio", "Cláusula"], height=450)
 
         st.divider()
         st.markdown("#### Estado de las cláusulas de mi plantilla")
