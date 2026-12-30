@@ -128,32 +128,47 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .var-neg { color:#dc2626; font-weight:600; }
 .var-neu { color:#6B7A99; }
 img.player-photo {
-    width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #E8EBF0;
+    width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #E8EBF0; flex: 0 0 auto;
 }
-img.player-photo.lg { width: 48px; height: 48px; }
-img.shield { width: 18px; height: 18px; object-fit: contain; vertical-align: middle; margin-right: 6px; }
+img.player-photo.lg { width: 32px; height: 32px; }
+img.shield { width: 16px; height: 16px; object-fit: contain; vertical-align: middle; margin-right: 6px; }
 img.shield.badge-only { margin-right: 0; }
 img.owner-avatar {
     width: 22px; height: 22px; border-radius: 50%; object-fit: cover;
     vertical-align: middle; margin-right: 6px;
 }
-.soon-grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 16px; }
+.soon-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
 .soon-card, .player-card {
-    background: #fff; border: 1px solid #D5DBE6; border-radius: 12px;
-    padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start;
+    background: #fff; border: 1px solid #D5DBE6; border-radius: 10px;
+    padding: 0; display: block;
     flex: 1 1 280px; min-width: min(100%, 280px);
 }
+.soon-card > summary, .player-card > summary {
+    display: flex; gap: 8px; align-items: center;
+    padding: 6px 8px; cursor: pointer; list-style: none;
+}
+.soon-card > summary::-webkit-details-marker,
+.player-card > summary::-webkit-details-marker { display: none; }
 .player-card .meta, .soon-card .meta { min-width: 0; flex: 1; }
-.card-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.card-line + .card-line { margin-top: 4px; }
+.card-line { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.card-line + .card-line { margin-top: 2px; }
+.card-chevron {
+    flex: 0 0 auto; color: #3B7BF5; font-size: 0.85rem; line-height: 1;
+    width: 14px; text-align: center;
+}
+.player-card[open] .card-chevron, .soon-card[open] .card-chevron { transform: rotate(180deg); }
 .player-card .price, .soon-card .price {
     margin-left: auto; text-align: right; flex: 0 0 auto;
     font-family: 'Barlow Condensed', sans-serif;
-    font-size: 1.2rem; font-weight: 700; color: #142033; line-height: 1.1;
+    font-size: 1.05rem; font-weight: 700; color: #142033; line-height: 1.05;
+    min-width: 4.6rem;
 }
 .player-card .price small, .soon-card .price small {
-    display: block; font-family: Inter, sans-serif; font-size: 0.72rem; font-weight: 600; color: #3E4C63;
+    display: block; font-family: Inter, sans-serif; font-size: 0.68rem; font-weight: 600; color: #3E4C63;
+    white-space: nowrap;
 }
+.price small.gap-good { color: #047857; }
+.price small.gap-bad { color: #b91c1c; }
 .chance-badge, .pts-badge, .status-icon {
     display: inline-flex; align-items: center; justify-content: center;
     border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1;
@@ -163,15 +178,7 @@ img.owner-avatar {
 .status-icon { width: 18px; height: 18px; font-size: 0.72rem; }
 .st-injured, .st-sanctioned, .st-discarded { background: #fee2e2; color: #b91c1c; }
 .st-doubt, .st-warned { background: #fef3c7; color: #92400e; }
-.card-more { margin-top: 6px; }
-.card-more summary {
-    cursor: pointer; color: #3B7BF5; font-size: 0.78rem; font-weight: 600;
-    list-style: none; min-height: 28px; display: inline-flex; align-items: center;
-}
-.card-more summary::-webkit-details-marker { display: none; }
-.card-more summary::after { content: " ▾"; }
-.card-more[open] summary::after { content: " ▴"; }
-.more-body { margin-top: 4px; font-size: 0.78rem; color: #3E4C63; line-height: 1.35; }
+.more-body { padding: 0 8px 7px 48px; font-size: 0.76rem; color: #3E4C63; line-height: 1.35; }
 .more-body div + div { margin-top: 2px; }
 .open-pill {
     display: inline-block; padding: 2px 8px; border-radius: 999px;
@@ -192,8 +199,8 @@ img.owner-avatar {
     .kpi-row { gap: 8px; }
     .kpi-card { min-width: calc(50% - 8px); padding: 12px; }
     .kpi-card .kpi-value { font-size: 1.45rem; }
-    .soon-card, .player-card { flex-basis: 100%; padding: 9px 10px; }
-    img.player-photo.lg { width: 44px; height: 44px; }
+    .soon-card, .player-card { flex-basis: 100%; }
+    img.player-photo.lg { width: 30px; height: 30px; }
     .section-header { font-size: 1.25rem; }
     div[data-testid="stMarkdownContainer"]:has(.player-table) { overflow-x: auto; }
     .player-table { min-width: 640px; font-size: 0.8rem; }
@@ -299,10 +306,7 @@ def _more_html(item: dict) -> str:
     if not lines:
         return ""
     body = "".join(f"<div>{line}</div>" for line in lines)
-    return (
-        '<details class="card-more"><summary>Ver más</summary>'
-        f'<div class="more-body">{body}</div></details>'
-    )
+    return f'<div class="more-body">{body}</div>'
 
 
 def player_card_html(item: dict, *, css_class: str = "player-card") -> str:
@@ -311,7 +315,7 @@ def player_card_html(item: dict, *, css_class: str = "player-card") -> str:
     price = item.get("price")
     price_note = item.get("price_note")
     bits = [
-        f'<div class="{css_class}">',
+        f'<details class="{css_class}"><summary>',
         photo_img(item.get("photo"), item.get("name") or "", large=True),
         '<div class="meta"><div class="card-line"><strong class="cell-primary">',
         _esc(item.get("name")),
@@ -329,15 +333,18 @@ def player_card_html(item: dict, *, css_class: str = "player-card") -> str:
         bits.append(f'<span class="open-pill">{_esc(item["pill"])}</span>')
     if item.get("countdown"):
         bits.append(f'<span class="count">{_esc(item["countdown"])}</span>')
-    bits.append("</div>")
-    bits.append(_more_html(item))
-    bits.append("</div>")
+    bits.append("</div></div>")
     if price:
         bits.append('<div class="price">' + _esc(price))
         if price_note:
             bits.append("<small>" + _esc(price_note) + "</small>")
+        if item.get("gap"):
+            tone = item.get("gap_tone") if item.get("gap_tone") in ("gap-good", "gap-bad") else ""
+            bits.append(f'<small class="{tone}">' + _esc(item.get("gap")) + "</small>")
         bits.append("</div>")
-    bits.append("</div>")
+    bits.append('<span class="card-chevron" aria-hidden="true">▾</span></summary>')
+    bits.append(_more_html(item))
+    bits.append("</details>")
     return "".join(bits)
 
 
@@ -386,7 +393,7 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
 
 
 def render_open_cards(items: list[dict]) -> str:
-    """Tarjetas de cláusulas ya ejecutables. El detalle queda en Ver más."""
+    """Tarjetas de cláusulas ya ejecutables. El detalle se abre al pulsar la tarjeta."""
     if not items:
         return '<p class="cell-muted">Ninguna cláusula rival está ejecutable con estos filtros.</p>'
     cards = []
@@ -400,6 +407,8 @@ def render_open_cards(items: list[dict]) -> str:
             extra.append("Dueño: " + str(item.get("owner")))
         if item.get("price"):
             extra.append("Valor: " + str(item.get("price")))
+        if item.get("gap_detail"):
+            extra.append(str(item.get("gap_detail")))
         card["more"] = extra
         cards.append(player_card_html(card))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
@@ -448,6 +457,8 @@ def render_soon_cards(items: list[dict]) -> str:
             extra.append("Desbloqueo: " + str(item.get("unlock")))
         if item.get("price"):
             extra.append("Valor: " + str(item.get("price")))
+        if item.get("gap_detail"):
+            extra.append(str(item.get("gap_detail")))
         card["more"] = extra
         cards.append(player_card_html(card, css_class="soon-card"))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
@@ -527,10 +538,11 @@ def unlock_label_from_ts(timestamp) -> str:
 
 
 def clause_visual(opportunity, owner_icon, now_ts: int) -> dict:
-    from analysis.present import clause_countdown
+    from analysis.present import clause_countdown, clause_value_gap
 
     player = opportunity.player
     timing = clause_countdown(opportunity.clause_locked_until, now_ts)
+    gap = clause_value_gap(opportunity.clause, player.price)
     return {
         "photo": player_photo_url(player.id),
         "shield": team_shield_url(player.team_id),
@@ -541,6 +553,9 @@ def clause_visual(opportunity, owner_icon, now_ts: int) -> dict:
         "owner_icon": user_avatar_url(owner_icon, opportunity.owner_id),
         "clause": format_millions(opportunity.clause),
         "price": format_millions(player.price),
+        "gap": gap["label"],
+        "gap_tone": gap["tone"],
+        "gap_detail": gap["detail"],
         "variation": player.price_increment,
         "remaining": timing["remaining"],
         "unlock": timing["unlock"],

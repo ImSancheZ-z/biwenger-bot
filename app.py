@@ -168,7 +168,7 @@ def show_html(fragment: str) -> None:
 
 
 def with_forecast(item: dict, forecast) -> dict:
-    """Añade estado, % y puntos esperados. El texto largo va en Ver más."""
+    """Añade estado, % y puntos esperados. El texto largo se abre al pulsar la tarjeta."""
     if not forecast:
         return item
     item["status"] = forecast.status
