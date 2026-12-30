@@ -112,7 +112,9 @@ cuando ya esté fusionada.
 Pestañas:
 - **Catálogo LaLiga**: todos los jugadores de LaLiga, filtrable por
   posición/estado/equipo, con foto, escudo y la variación diaria oficial.
-  Arriba, las doce mayores subidas de hoy.
+  Las tarjetas muestran foto, nombre, escudo, puesto, precio, aviso de
+  estado, % de jugar y puntos esperados. El resto (explicación, rango,
+  lesión) está en **Ver más**. Arriba, las doce mayores subidas de hoy.
 - **Chollos (recomendaciones)**: ranking por el motor de `analysis/engine.py`.
 - **Mi plantilla**: alineación actual, cláusulas y qué jugadores tienes en venta.
 - **Mercado activo (liga)**: jugadores en venta ahora mismo en tu liga

@@ -26,6 +26,8 @@ from biwenger.panel_ui import (
     render_clause_table,
     render_market_cards,
     render_open_cards,
+    render_player_cards,
+    render_soon_cards,
     variation_html,
 )
 from biwenger.parse import parse_players
@@ -165,7 +167,9 @@ class HtmlTests(unittest.TestCase):
             "price": "9.2M",
         }])
         self.assertIn("Pedri &lt;x&gt;", cards)
-        self.assertIn("Ejecutable ahora", cards)
+        self.assertIn("Ya", cards)
+        self.assertIn("Ver más", cards)
+        self.assertIn("<details", cards)
         self.assertNotIn("<x>", cards)
         market = render_market_cards([{
             "photo": None,
@@ -176,11 +180,63 @@ class HtmlTests(unittest.TestCase):
             "seller": "Libre (sistema)",
             "closes": "30/12 22:00 · 6 h",
             "action": "Pujar",
-            "price": "6.600.000 €",
+            "price": "6.6M",
             "bid": "Sugerida 7.000.000 €",
+            "status": "doubt",
+            "status_label": "Duda",
+            "chance": "42%",
+            "expected": "1.3 pts",
+            "explanation": "Estimación: duda. No es un once confirmado.",
         }])
         self.assertIn("6 h", market)
         self.assertIn("Sugerida 7.000.000 €", market)
+        self.assertIn("Ver más", market)
+        self.assertIn("42%", market)
+        self.assertIn("status-icon", market)
+
+    def test_compact_cards_hide_the_long_text_behind_ver_mas(self):
+        html = render_player_cards([{
+            "photo": "https://cdn.biwenger.com/i/p/1.png",
+            "name": "Pedri",
+            "position": "MC",
+            "team": "Barcelona",
+            "shield": "https://cdn.biwenger.com/i/t/1.png",
+            "price": "16.2M",
+            "status": "injured",
+            "status_label": "Lesionado",
+            "status_info": "Lesión muscular.",
+            "chance": "0%",
+            "expected": "0.0 pts",
+            "explanation": "Estimación: lesionado. No es un once confirmado.",
+            "range": "0.0–0.0 pts",
+        }])
+        face, _, rest = html.partition("<details")
+        self.assertIn("Pedri", face)
+        self.assertIn("0%", face)
+        self.assertIn("0.0 pts", face)
+        self.assertIn("status-icon", face)
+        self.assertIn("16.2M", html)
+        self.assertNotIn("Estimación", face)
+        self.assertNotIn("Lesión muscular", face)
+        self.assertIn("Ver más", rest)
+        self.assertIn("Estimación: lesionado", rest)
+        self.assertIn("Lesión muscular", rest)
+        soon = render_soon_cards([{
+            "name": "Johnny",
+            "position": "MC",
+            "team": "Atlético",
+            "price": "4.1M",
+            "remaining": "12 h",
+            "owner": "Rival Norte",
+            "unlock": "31/12 04:26",
+            "clause": "6.3M",
+            "chance": "86%",
+            "expected": "3.7 pts",
+        }])
+        self.assertIn("12 h", soon)
+        self.assertIn("6.3M", soon)
+        self.assertIn("Ver más", soon)
+        self.assertIn("Valor: 4.1M", soon)
 
     def test_variation_colors(self):
         self.assertIn("var-pos", variation_html(90_000))

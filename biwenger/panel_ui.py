@@ -130,33 +130,56 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 img.player-photo {
     width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #E8EBF0;
 }
-img.player-photo.lg { width: 56px; height: 56px; }
+img.player-photo.lg { width: 48px; height: 48px; }
 img.shield { width: 18px; height: 18px; object-fit: contain; vertical-align: middle; margin-right: 6px; }
+img.shield.badge-only { margin-right: 0; }
 img.owner-avatar {
     width: 22px; height: 22px; border-radius: 50%; object-fit: cover;
     vertical-align: middle; margin-right: 6px;
 }
-.soon-grid { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 16px; }
+.soon-grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 16px; }
 .soon-card, .player-card {
     background: #fff; border: 1px solid #D5DBE6; border-radius: 12px;
-    padding: 12px 14px; display: flex; gap: 12px; align-items: center;
+    padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start;
     flex: 1 1 280px; min-width: min(100%, 280px);
 }
-.player-card .meta { min-width: 0; flex: 1; }
-.player-card .price {
+.player-card .meta, .soon-card .meta { min-width: 0; flex: 1; }
+.card-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.card-line + .card-line { margin-top: 4px; }
+.player-card .price, .soon-card .price {
     margin-left: auto; text-align: right; flex: 0 0 auto;
     font-family: 'Barlow Condensed', sans-serif;
-    font-size: 1.35rem; font-weight: 700; color: #142033; line-height: 1.1;
+    font-size: 1.2rem; font-weight: 700; color: #142033; line-height: 1.1;
 }
-.player-card .price small { display: block; font-family: Inter, sans-serif; font-size: 0.75rem; font-weight: 600; color: #3E4C63; }
+.player-card .price small, .soon-card .price small {
+    display: block; font-family: Inter, sans-serif; font-size: 0.72rem; font-weight: 600; color: #3E4C63;
+}
+.chance-badge, .pts-badge, .status-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1;
+}
+.chance-badge { padding: 3px 7px; background: #eef3ff; color: #1d4ed8; }
+.pts-badge { padding: 3px 7px; background: #f3f4f6; color: #142033; }
+.status-icon { width: 18px; height: 18px; font-size: 0.72rem; }
+.st-injured, .st-sanctioned, .st-discarded { background: #fee2e2; color: #b91c1c; }
+.st-doubt, .st-warned { background: #fef3c7; color: #92400e; }
+.card-more { margin-top: 6px; }
+.card-more summary {
+    cursor: pointer; color: #3B7BF5; font-size: 0.78rem; font-weight: 600;
+    list-style: none; min-height: 28px; display: inline-flex; align-items: center;
+}
+.card-more summary::-webkit-details-marker { display: none; }
+.card-more summary::after { content: " ▾"; }
+.card-more[open] summary::after { content: " ▴"; }
+.more-body { margin-top: 4px; font-size: 0.78rem; color: #3E4C63; line-height: 1.35; }
+.more-body div + div { margin-top: 2px; }
 .open-pill {
-    display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px;
-    background: #e7f6ee; color: #0f6b43; font-size: 0.75rem; font-weight: 700;
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    background: #e7f6ee; color: #0f6b43; font-size: 0.72rem; font-weight: 700;
 }
-.soon-card .count {
-    margin-left: auto; text-align: right;
+.soon-card .count, .player-card .count {
     font-family: 'Barlow Condensed', sans-serif;
-    font-size: 1.8rem; font-weight: 700; color: #3B7BF5; line-height: 1;
+    font-size: 1.15rem; font-weight: 700; color: #3B7BF5; line-height: 1;
 }
 .count-pill {
     font-family: 'Barlow Condensed', sans-serif;
@@ -169,7 +192,8 @@ img.owner-avatar {
     .kpi-row { gap: 8px; }
     .kpi-card { min-width: calc(50% - 8px); padding: 12px; }
     .kpi-card .kpi-value { font-size: 1.45rem; }
-    .soon-card, .player-card { flex-basis: 100%; }
+    .soon-card, .player-card { flex-basis: 100%; padding: 9px 10px; }
+    img.player-photo.lg { width: 44px; height: 44px; }
     .section-header { font-size: 1.25rem; }
     div[data-testid="stMarkdownContainer"]:has(.player-table) { overflow-x: auto; }
     .player-table { min-width: 640px; font-size: 0.8rem; }
@@ -180,6 +204,13 @@ img.owner-avatar {
 """
 
 _POS_CLASS = {"PT": "pos-PT", "DF": "pos-DF", "MC": "pos-MC", "DL": "pos-DL", "ENT": "pos-ENT"}
+_STATUS_ICON = {
+    "injured": ("✚", "Lesionado", "st-injured"),
+    "doubt": ("?", "Duda", "st-doubt"),
+    "sanctioned": ("■", "Sancionado", "st-sanctioned"),
+    "discarded": ("×", "Descartado", "st-discarded"),
+    "warned": ("!", "Apercibido", "st-warned"),
+}
 
 
 def _esc(value) -> str:
@@ -216,16 +247,102 @@ def photo_img(url: Optional[str], alt: str = "", large: bool = False) -> str:
     if not url:
         return ""
     css = "player-photo lg" if large else "player-photo"
-    return f'<img class="{css}" src="{_attr(url)}" alt="{_attr(alt)}">'
+    return (
+        f'<img class="{css}" src="{_attr(url)}" alt="{_attr(alt)}" '
+        'loading="lazy" decoding="async">'
+    )
 
 
 def shield_name(name, shield_url: Optional[str]) -> str:
-    image = f'<img class="shield" src="{_attr(shield_url)}" alt="">' if shield_url else ""
+    image = f'<img class="shield" src="{_attr(shield_url)}" alt="" loading="lazy">' if shield_url else ""
     return f"{image}<span class=\"cell-muted\">{_esc(name)}</span>"
 
 
+def shield_badge(shield_url: Optional[str], team: Optional[str] = None) -> str:
+    if not shield_url:
+        return ""
+    alt = team or ""
+    return f'<img class="shield badge-only" src="{_attr(shield_url)}" alt="{_attr(alt)}" loading="lazy">'
+
+
+def status_icon(status: Optional[str], label: Optional[str] = None) -> str:
+    info = _STATUS_ICON.get(status or "")
+    if not info:
+        return ""
+    symbol, default_label, css = info
+    title = label or default_label
+    return (
+        f'<span class="status-icon {css}" title="{_attr(title)}" '
+        f'aria-label="{_attr(title)}">{symbol}</span>'
+    )
+
+
+def _more_html(item: dict) -> str:
+    lines = []
+    if item.get("team"):
+        lines.append("Equipo: " + _esc(item.get("team")))
+    status = item.get("status")
+    if item.get("status_label") and status not in (None, "", "ok"):
+        text = "Estado: " + _esc(item.get("status_label"))
+        if item.get("status_info"):
+            text += ". " + _esc(item.get("status_info"))
+        lines.append(text)
+    elif item.get("status_info"):
+        lines.append(_esc(item.get("status_info")))
+    if item.get("explanation"):
+        lines.append(_esc(item.get("explanation")))
+    if item.get("range"):
+        lines.append("Rango: " + _esc(item.get("range")))
+    for extra in item.get("more") or []:
+        if extra:
+            lines.append(_esc(extra))
+    if not lines:
+        return ""
+    body = "".join(f"<div>{line}</div>" for line in lines)
+    return (
+        '<details class="card-more"><summary>Ver más</summary>'
+        f'<div class="more-body">{body}</div></details>'
+    )
+
+
+def player_card_html(item: dict, *, css_class: str = "player-card") -> str:
+    chance = item.get("chance")
+    expected = item.get("expected")
+    price = item.get("price")
+    price_note = item.get("price_note")
+    bits = [
+        f'<div class="{css_class}">',
+        photo_img(item.get("photo"), item.get("name") or "", large=True),
+        '<div class="meta"><div class="card-line"><strong class="cell-primary">',
+        _esc(item.get("name")),
+        "</strong>",
+        position_badge(item.get("position")),
+        status_icon(item.get("status"), item.get("status_label")),
+        "</div><div class=\"card-line\">",
+        shield_badge(item.get("shield"), item.get("team")),
+    ]
+    if chance:
+        bits.append(f'<span class="chance-badge">{_esc(chance)}</span>')
+    if expected:
+        bits.append(f'<span class="pts-badge">{_esc(expected)}</span>')
+    if item.get("pill"):
+        bits.append(f'<span class="open-pill">{_esc(item["pill"])}</span>')
+    if item.get("countdown"):
+        bits.append(f'<span class="count">{_esc(item["countdown"])}</span>')
+    bits.append("</div>")
+    bits.append(_more_html(item))
+    bits.append("</div>")
+    if price:
+        bits.append('<div class="price">' + _esc(price))
+        if price_note:
+            bits.append("<small>" + _esc(price_note) + "</small>")
+        bits.append("</div>")
+    bits.append("</div>")
+    return "".join(bits)
+
+
 def owner_name(name, avatar_url: Optional[str]) -> str:
-    image = f'<img class="owner-avatar" src="{_attr(avatar_url)}" alt="">' if avatar_url else ""
+    image = f'<img class="owner-avatar" src="{_attr(avatar_url)}" alt="" loading="lazy">' if avatar_url else ""
     return f"{image}<span class=\"cell-muted\">{_esc(name)}</span>"
 
 
@@ -269,62 +386,30 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
 
 
 def render_open_cards(items: list[dict]) -> str:
-    """Tarjetas de cláusulas ya ejecutables. En el móvil sustituyen a la tabla ancha."""
+    """Tarjetas de cláusulas ya ejecutables. El detalle queda en Ver más."""
     if not items:
         return '<p class="cell-muted">Ninguna cláusula rival está ejecutable con estos filtros.</p>'
     cards = []
     for item in items:
-        cards.append(
-            '<div class="player-card">'
-            + photo_img(item.get("photo"), item.get("name") or "", large=True)
-            + '<div class="meta"><div><strong class="cell-primary">'
-            + _esc(item.get("name"))
-            + "</strong> "
-            + position_badge(item.get("position"))
-            + '</div><div class="cell-muted">'
-            + shield_name(item.get("team"), item.get("shield"))
-            + " · "
-            + owner_name(item.get("owner"), item.get("owner_icon"))
-            + '</div><span class="open-pill">Ejecutable ahora</span></div>'
-            + '<div class="price">'
-            + _esc(item.get("clause"))
-            + "<small>valor "
-            + _esc(item.get("price"))
-            + "</small></div></div>"
-        )
+        card = dict(item)
+        card["price"] = item.get("clause") or item.get("price")
+        card["price_note"] = "cláusula"
+        card["pill"] = "Ya"
+        extra = list(item.get("more") or [])
+        if item.get("owner"):
+            extra.append("Dueño: " + str(item.get("owner")))
+        if item.get("price"):
+            extra.append("Valor: " + str(item.get("price")))
+        card["more"] = extra
+        cards.append(player_card_html(card))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
 
 
 def render_player_cards(items: list[dict]) -> str:
-    """Tarjetas de catálogo o plantilla: foto, estado, opciones de jugar y puntos esperados."""
+    """Tarjetas compactas: foto, nombre, escudo, puesto, precio, estado, % y puntos."""
     if not items:
         return '<p class="cell-muted">No hay jugadores con estos filtros.</p>'
-    cards = []
-    for item in items:
-        status = item.get("status_label") or ""
-        chance = item.get("chance")
-        expected = item.get("expected")
-        detail = item.get("detail") or ""
-        cards.append(
-            '<div class="player-card">'
-            + photo_img(item.get("photo"), item.get("name") or "", large=True)
-            + '<div class="meta"><div><strong class="cell-primary">'
-            + _esc(item.get("name"))
-            + "</strong> "
-            + position_badge(item.get("position"))
-            + '</div><div class="cell-muted">'
-            + shield_name(item.get("team"), item.get("shield"))
-            + (" · " + _esc(status) if status else "")
-            + '</div><div class="cell-date">'
-            + _esc(detail)
-            + "</div></div>"
-            + '<div class="price">'
-            + _esc(expected if expected is not None else item.get("price"))
-            + "<small>"
-            + _esc(chance if chance is not None else "")
-            + "</small></div></div>"
-        )
-    return '<div class="soon-grid">' + "".join(cards) + "</div>"
+    return '<div class="soon-grid">' + "".join(player_card_html(item) for item in items) + "</div>"
 
 
 def render_market_cards(items: list[dict]) -> str:
@@ -332,27 +417,18 @@ def render_market_cards(items: list[dict]) -> str:
         return '<p class="cell-muted">No hay jugadores en venta con ese filtro.</p>'
     cards = []
     for item in items:
-        cards.append(
-            '<div class="player-card">'
-            + photo_img(item.get("photo"), item.get("name") or "", large=True)
-            + '<div class="meta"><div><strong class="cell-primary">'
-            + _esc(item.get("name"))
-            + "</strong> "
-            + position_badge(item.get("position"))
-            + '</div><div class="cell-muted">'
-            + shield_name(item.get("team"), item.get("shield"))
-            + " · "
-            + _esc(item.get("seller"))
-            + '</div><div class="cell-date">Cierra '
-            + _esc(item.get("closes"))
-            + " · "
-            + _esc(item.get("action"))
-            + '</div></div><div class="price">'
-            + _esc(item.get("price"))
-            + "<small>"
-            + _esc(item.get("bid"))
-            + "</small></div></div>"
-        )
+        card = dict(item)
+        extra = list(item.get("more") or [])
+        if item.get("seller"):
+            extra.append("Vendedor: " + str(item.get("seller")))
+        if item.get("closes"):
+            extra.append("Cierra: " + str(item.get("closes")))
+        if item.get("action"):
+            extra.append("Qué hacer: " + str(item.get("action")))
+        if item.get("bid"):
+            extra.append(str(item.get("bid")))
+        card["more"] = extra
+        cards.append(player_card_html(card))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
 
 
@@ -361,23 +437,19 @@ def render_soon_cards(items: list[dict]) -> str:
         return '<p class="cell-muted">Ninguna cláusula de tus rivales se desbloquea en ese plazo.</p>'
     cards = []
     for item in items:
-        cards.append(
-            '<div class="soon-card">'
-            + photo_img(item.get("photo"), item.get("name") or "", large=True)
-            + "<div><div>"
-            + f'<strong class="cell-primary">{_esc(item.get("name"))}</strong> '
-            + position_badge(item.get("position"))
-            + "</div><div class=\"cell-muted\">"
-            + shield_name(item.get("team"), item.get("shield"))
-            + " · "
-            + _esc(item.get("owner"))
-            + '</div><div class="cell-date">Desbloqueo '
-            + _esc(item.get("unlock"))
-            + " · cláusula "
-            + _esc(item.get("clause"))
-            + "</div></div>"
-            + f'<div class="count">{_esc(item.get("remaining"))}</div></div>'
-        )
+        card = dict(item)
+        card["price"] = item.get("clause") or item.get("price")
+        card["price_note"] = "cláusula"
+        card["countdown"] = item.get("remaining")
+        extra = list(item.get("more") or [])
+        if item.get("owner"):
+            extra.append("Dueño: " + str(item.get("owner")))
+        if item.get("unlock"):
+            extra.append("Desbloqueo: " + str(item.get("unlock")))
+        if item.get("price"):
+            extra.append("Valor: " + str(item.get("price")))
+        card["more"] = extra
+        cards.append(player_card_html(card, css_class="soon-card"))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
 
 
@@ -472,4 +544,7 @@ def clause_visual(opportunity, owner_icon, now_ts: int) -> dict:
         "variation": player.price_increment,
         "remaining": timing["remaining"],
         "unlock": timing["unlock"],
+        "player_id": player.id,
+        "status": player.status,
+        "status_info": player.status_info,
     }

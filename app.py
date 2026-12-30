@@ -35,6 +35,7 @@ from analysis.lineup import FORMATIONS, best_formation, suggest_lineup
 from analysis.present import (
     availability_label,
     catalog_kpis,
+    format_millions,
     recent_clause_moves,
     spanish_datetime_label,
     split_clause_window,
@@ -164,6 +165,20 @@ IMAGE_COLUMNS = {
 
 def show_html(fragment: str) -> None:
     st.markdown(fragment, unsafe_allow_html=True)
+
+
+def with_forecast(item: dict, forecast) -> dict:
+    """Añade estado, % y puntos esperados. El texto largo va en Ver más."""
+    if not forecast:
+        return item
+    item["status"] = forecast.status
+    item["status_label"] = forecast.status_label
+    item["status_info"] = forecast.status_info
+    item["chance"] = f"{int(round(forecast.play_chance * 100))}%"
+    item["expected"] = f"{forecast.expected_points:.1f} pts"
+    item["explanation"] = forecast.explanation
+    item["range"] = f"{forecast.low:.1f}–{forecast.high:.1f} pts"
+    return item
 
 
 def show_table(
@@ -379,20 +394,15 @@ if section == "Catálogo":
     cards = []
     for _, row in shown.iterrows():
         forecast = forecasts.get(int(row["id"])) if row.get("id") is not None else None
-        cards.append({
+        cards.append(with_forecast({
             "photo": row.get("Foto"),
             "name": row.get("Nombre"),
             "position": row.get("Posición"),
             "team": row.get("Equipo"),
             "shield": row.get("Escudo"),
-            "status_label": forecast.status_label if forecast else row.get("Estado"),
-            "detail": (
-                f"{forecast.explanation} Rango {forecast.low:.1f}–{forecast.high:.1f}."
-                if forecast else ""
-            ),
-            "expected": f"{forecast.expected_points:.1f} pts" if forecast else format_euro(row.get("Precio")),
-            "chance": f"{int(round(forecast.play_chance * 100))}% jugar" if forecast else "",
-        })
+            "price": format_millions(row.get("Precio")),
+            "status": row.get("Estado"),
+        }, forecast))
     if len(ordered) > 40:
         st.caption(f"Mostrando 40 de {len(ordered)}. Afina el filtro para ver a un jugador concreto.")
     show_html(render_player_cards(cards))
@@ -478,17 +488,14 @@ if section == "Plantilla":
         for row in rows:
             player = players_by_id.get(row.get("id"))
             forecast = forecasts.get(row.get("id")) if player else None
-            squad_cards.append({
+            squad_cards.append(with_forecast({
                 "photo": player_photo_url(row.get("id")),
                 "name": row.get("name"),
                 "position": row.get("position_name"),
                 "team": row.get("team_name"),
                 "shield": team_shield_url(player.team_id) if player else None,
-                "status_label": forecast.status_label if forecast else "",
-                "detail": forecast.explanation if forecast else "",
-                "expected": f"{forecast.expected_points:.1f} pts" if forecast else format_euro(row.get("price")),
-                "chance": f"{int(round(forecast.play_chance * 100))}% jugar" if forecast else "",
-            })
+                "price": format_millions(row.get("price")),
+            }, forecast))
         show_html(render_player_cards(squad_cards))
 
         st.markdown("#### Once sugerido")
@@ -506,17 +513,16 @@ if section == "Plantilla":
         for item in suggestion["players"]:
             player = item["player"]
             forecast = item["forecast"]
-            lineup_cards.append({
+            card = with_forecast({
                 "photo": player_photo_url(player.id),
                 "name": player.name,
                 "position": player.position_name,
                 "team": player.team_name,
                 "shield": team_shield_url(player.team_id),
-                "status_label": forecast.status_label,
-                "detail": item["why"],
-                "expected": f"{forecast.expected_points:.1f} pts",
-                "chance": f"{int(round(forecast.play_chance * 100))}% jugar",
-            })
+                "price": format_millions(player.price),
+            }, forecast)
+            card["more"] = [item["why"]]
+            lineup_cards.append(card)
         show_html(render_player_cards(lineup_cards))
         if suggestion["coach"]:
             st.caption(f"Entrenador sugerido: {suggestion['coach'].name}.")
@@ -663,8 +669,9 @@ if section == "Mercado":
         if not rows:
             st.info("No hay jugadores en venta con ese filtro.")
         else:
+            forecasts = load_forecasts()
             show_html(render_market_cards([
-                {
+                with_forecast({
                     "photo": row.get("foto"),
                     "name": row.get("name"),
                     "position": row.get("position_name"),
@@ -673,13 +680,13 @@ if section == "Mercado":
                     "seller": row.get("vendedor"),
                     "closes": row.get("cierra"),
                     "action": row.get("accion"),
-                    "price": format_euro(row.get("price_venta")),
+                    "price": format_millions(row.get("price_venta")),
                     "bid": (
                         "Sugerida " + format_euro(row.get("puja_recomendada"))
                         if row.get("puja_recomendada")
                         else "Sin puja sugerida"
                     ),
-                }
+                }, forecasts.get(row.get("id")))
                 for row in sorted(rows, key=lambda item: item.get("score") or 0, reverse=True)
             ]))
             market_df = pd.DataFrame(rows).rename(
@@ -810,14 +817,19 @@ if section == "Cláusulas":
         show_html(section_header("Se abren pronto"))
         max_hours = st.slider("Máximo de horas restantes", 1, 48, 48, key="clauses_max_hours")
         soon_view = [o for o in upcoming if _visible(o) and within_hours(o, max_hours)]
-        st.caption(f"{len(soon_view)} cláusulas dentro del plazo. La cifra grande es el tiempo que falta.")
-        show_html(render_soon_cards([clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in soon_view]))
+        st.caption(f"{len(soon_view)} cláusulas dentro del plazo. El tiempo que falta va en la tarjeta.")
+        forecasts = load_forecasts()
+        show_html(render_soon_cards([
+            with_forecast(clause_visual(o, owner_icons.get(o.owner_id), now_ts), forecasts.get(o.player.id))
+            for o in soon_view
+        ]))
 
         show_html(section_header("Ejecutables ahora"))
         st.caption(f"{len(open_view)} jugadores con cláusula ejecutable")
-        show_html(render_open_cards(
-            [clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in open_view]
-        ))
+        show_html(render_open_cards([
+            with_forecast(clause_visual(o, owner_icons.get(o.owner_id), now_ts), forecasts.get(o.player.id))
+            for o in open_view
+        ]))
         with st.expander("Ver tabla de cláusulas ejecutables"):
             show_html(render_clause_table(
                 [clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in open_view],
