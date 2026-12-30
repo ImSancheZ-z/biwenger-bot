@@ -128,7 +128,10 @@ Pestañas:
   liga cuya cláusula ya se puede pagar o se podrá en los próximos días
   (elegible). La vista de arriba no pide históricos: tarjetas y tabla con
   foto, escudo, avatar del dueño, cláusulas ejecutables ahora y las que se
-  abren en 48 h, con fecha en hora de Madrid y el tiempo que falta. Debajo
+  abren en 48 h, con fecha en hora de Madrid y el tiempo que falta.
+  En cada tarjeta se ve la diferencia entre la cláusula y el valor actual:
+  verde si la cláusula no supera el valor en más de un 10%, rojo si es
+  bastante más cara. Debajo
   sigue el análisis de siempre (score, tendencia de precio y comparación
   con el mercado), y ese sí usa el histórico cacheado 24 h, solo para el
   plazo del deslizador. Sale de `owner.clause`/`owner.clauseLockedUntil`

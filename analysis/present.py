@@ -37,6 +37,36 @@ def format_millions(value) -> str:
     return f"{millions:.1f}M"
 
 
+# Verde si la cláusula no supera el valor en más de un 10%. Por encima, rojo.
+CLAUSE_CLOSE_RATIO = 1.10
+
+
+def clause_value_gap(clause, price) -> dict:
+    """Diferencia entre la cláusula y el valor de mercado. Sin llamadas nuevas."""
+    if not clause or not price or price <= 0:
+        return {"label": "", "tone": "", "detail": ""}
+    diff = int(clause) - int(price)
+    pct = diff / price * 100
+    if diff > 0:
+        label = f"+{format_millions(diff)} vs valor"
+    elif diff < 0:
+        label = f"-{format_millions(-diff)} vs valor"
+    else:
+        label = "Igual al valor"
+    if diff > 0:
+        detail = f"La cláusula está un {pct:.0f}% por encima del valor."
+    elif diff < 0:
+        detail = f"La cláusula está un {abs(pct):.0f}% por debajo del valor."
+    else:
+        detail = "La cláusula coincide con el valor."
+    detail += " Verde: como mucho un 10% más cara que el valor. Rojo: bastante más cara."
+    return {
+        "label": label,
+        "tone": "gap-good" if clause <= price * CLAUSE_CLOSE_RATIO else "gap-bad",
+        "detail": detail,
+    }
+
+
 def unlock_datetime_label(timestamp) -> str:
     if not timestamp:
         return "Sin fecha"

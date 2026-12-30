@@ -10,6 +10,7 @@ from analysis.present import (
     availability_label,
     catalog_kpis,
     clause_countdown,
+    clause_value_gap,
     recent_clause_moves,
     remaining_label,
     spanish_datetime_label,
@@ -237,6 +238,41 @@ class HtmlTests(unittest.TestCase):
         self.assertIn("6.3M", soon)
         self.assertIn("Ver más", soon)
         self.assertIn("Valor: 4.1M", soon)
+
+    def test_clause_gap_is_green_when_close_and_red_when_much_higher(self):
+        cheap = clause_value_gap(9_300_000, 10_900_000)
+        close = clause_value_gap(10_000_000, 9_500_000)
+        dear = clause_value_gap(12_600_000, 9_200_000)
+        self.assertEqual(cheap["tone"], "gap-good")
+        self.assertEqual(cheap["label"], "-1.6M vs valor")
+        self.assertEqual(close["tone"], "gap-good")
+        self.assertEqual(dear["tone"], "gap-bad")
+        self.assertEqual(dear["label"], "+3.4M vs valor")
+        self.assertIn("37%", dear["detail"])
+        cards = render_open_cards([{
+            "name": "Julián Alvarez",
+            "position": "DL",
+            "clause": "9.3M",
+            "price": "10.9M",
+            "gap": cheap["label"],
+            "gap_tone": cheap["tone"],
+            "gap_detail": cheap["detail"],
+        }])
+        self.assertIn("-1.6M vs valor", cards)
+        self.assertIn("gap-good", cards)
+        self.assertIn("por debajo del valor", cards)
+        soon = render_soon_cards([{
+            "name": "Johnny",
+            "position": "MC",
+            "price": "2.5M",
+            "clause": "6.3M",
+            "remaining": "11 h",
+            "gap": "+3.8M vs valor",
+            "gap_tone": "gap-bad",
+            "gap_detail": "La cláusula está un 152% por encima del valor.",
+        }])
+        self.assertIn("+3.8M vs valor", soon)
+        self.assertIn("gap-bad", soon)
 
     def test_variation_colors(self):
         self.assertIn("var-pos", variation_html(90_000))

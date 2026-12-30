@@ -154,6 +154,8 @@ img.owner-avatar {
 .player-card .price small, .soon-card .price small {
     display: block; font-family: Inter, sans-serif; font-size: 0.72rem; font-weight: 600; color: #3E4C63;
 }
+.price small.gap-good { color: #047857; }
+.price small.gap-bad { color: #b91c1c; }
 .chance-badge, .pts-badge, .status-icon {
     display: inline-flex; align-items: center; justify-content: center;
     border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1;
@@ -336,6 +338,9 @@ def player_card_html(item: dict, *, css_class: str = "player-card") -> str:
         bits.append('<div class="price">' + _esc(price))
         if price_note:
             bits.append("<small>" + _esc(price_note) + "</small>")
+        if item.get("gap"):
+            tone = item.get("gap_tone") if item.get("gap_tone") in ("gap-good", "gap-bad") else ""
+            bits.append(f'<small class="{tone}">' + _esc(item.get("gap")) + "</small>")
         bits.append("</div>")
     bits.append("</div>")
     return "".join(bits)
@@ -400,6 +405,8 @@ def render_open_cards(items: list[dict]) -> str:
             extra.append("Dueño: " + str(item.get("owner")))
         if item.get("price"):
             extra.append("Valor: " + str(item.get("price")))
+        if item.get("gap_detail"):
+            extra.append(str(item.get("gap_detail")))
         card["more"] = extra
         cards.append(player_card_html(card))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
@@ -448,6 +455,8 @@ def render_soon_cards(items: list[dict]) -> str:
             extra.append("Desbloqueo: " + str(item.get("unlock")))
         if item.get("price"):
             extra.append("Valor: " + str(item.get("price")))
+        if item.get("gap_detail"):
+            extra.append(str(item.get("gap_detail")))
         card["more"] = extra
         cards.append(player_card_html(card, css_class="soon-card"))
     return '<div class="soon-grid">' + "".join(cards) + "</div>"
@@ -527,10 +536,11 @@ def unlock_label_from_ts(timestamp) -> str:
 
 
 def clause_visual(opportunity, owner_icon, now_ts: int) -> dict:
-    from analysis.present import clause_countdown
+    from analysis.present import clause_countdown, clause_value_gap
 
     player = opportunity.player
     timing = clause_countdown(opportunity.clause_locked_until, now_ts)
+    gap = clause_value_gap(opportunity.clause, player.price)
     return {
         "photo": player_photo_url(player.id),
         "shield": team_shield_url(player.team_id),
@@ -541,6 +551,9 @@ def clause_visual(opportunity, owner_icon, now_ts: int) -> dict:
         "owner_icon": user_avatar_url(owner_icon, opportunity.owner_id),
         "clause": format_millions(opportunity.clause),
         "price": format_millions(player.price),
+        "gap": gap["label"],
+        "gap_tone": gap["tone"],
+        "gap_detail": gap["detail"],
         "variation": player.price_increment,
         "remaining": timing["remaining"],
         "unlock": timing["unlock"],
