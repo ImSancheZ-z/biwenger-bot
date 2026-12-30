@@ -20,7 +20,14 @@ from analysis.present import (
     within_hours,
 )
 from biwenger.images import player_photo_url, team_shield_url, user_avatar_url
-from biwenger.panel_ui import clause_visual, position_badge, render_clause_table, variation_html
+from biwenger.panel_ui import (
+    clause_visual,
+    position_badge,
+    render_clause_table,
+    render_market_cards,
+    render_open_cards,
+    variation_html,
+)
 from biwenger.parse import parse_players
 
 MADRID = ZoneInfo("Europe/Madrid")
@@ -145,6 +152,36 @@ class HtmlTests(unittest.TestCase):
         self.assertIn("▲ +90.000 €", rendered)
         self.assertIn("pos-MC", position_badge("MC"))
 
+    def test_open_and_market_cards_escape_and_show_countdown(self):
+        cards = render_open_cards([{
+            "photo": "https://cdn.biwenger.com/i/p/1.png",
+            "name": "Pedri <x>",
+            "position": "MC",
+            "team": "Barcelona",
+            "shield": "https://cdn.biwenger.com/i/t/1.png",
+            "owner": "Norte",
+            "owner_icon": None,
+            "clause": "12.6M",
+            "price": "9.2M",
+        }])
+        self.assertIn("Pedri &lt;x&gt;", cards)
+        self.assertIn("Ejecutable ahora", cards)
+        self.assertNotIn("<x>", cards)
+        market = render_market_cards([{
+            "photo": None,
+            "name": "De Jong",
+            "position": "MC",
+            "team": "Barcelona",
+            "shield": None,
+            "seller": "Libre (sistema)",
+            "closes": "30/12 22:00 · 6 h",
+            "action": "Pujar",
+            "price": "6.600.000 €",
+            "bid": "Sugerida 7.000.000 €",
+        }])
+        self.assertIn("6 h", market)
+        self.assertIn("Sugerida 7.000.000 €", market)
+
     def test_variation_colors(self):
         self.assertIn("var-pos", variation_html(90_000))
         self.assertIn("var-neg", variation_html(-10_000))
@@ -172,11 +209,19 @@ class CachePolicyTests(unittest.TestCase):
             "load_standings_response",
             "load_movements_response",
             "load_rosters_response",
+            "load_round_results_response",
         ):
             self.assertEqual(cached[name], 600, name)
         self.assertEqual(cached["load_player_price_history"], 86400)
         loader = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "load_players")
         self.assertEqual(loader.decorator_list, [])
+
+    def test_only_the_open_section_runs(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn("st.pills(", source)
+        self.assertNotIn("st.tabs(", source)
+        self.assertIn('if section == "Cláusulas":', source)
+        self.assertIn('if section == "Economía":', source)
 
 
 if __name__ == "__main__":

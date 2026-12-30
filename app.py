@@ -48,6 +48,8 @@ from biwenger.panel_ui import (
     kpi_html,
     note_html,
     render_clause_table,
+    render_market_cards,
+    render_open_cards,
     render_recent_clauses,
     render_riser_table,
     render_soon_cards,
@@ -246,6 +248,12 @@ def load_movements_response(email: str, password: str, league_id: str | None, pa
 
 
 @st.cache_data(ttl=600)
+def load_round_results_response(email: str, password: str, league_id: str | None):
+    """Bonus de jornada. Se cachea 10 minutos y solo se pide al abrir Economía."""
+    return get_authed_client(email, password, league_id).get_round_results()
+
+
+@st.cache_data(ttl=600)
 def load_rosters_response(email: str, password: str, league_id: str | None):
     """Plantillas de la liga, reutilizadas 10 minutos entre pestañas y filtros.
 
@@ -298,7 +306,8 @@ show_html(THEME_CSS)
 show_html(header_html("Biwenger Bot", f"Análisis de mercado · {spanish_datetime_label()}"))
 
 try:
-    players = load_players()
+    with st.spinner("Cargando el catálogo de LaLiga…"):
+        players = load_players()
 except requests.RequestException as exc:
     response = getattr(exc, "response", None)
     status = f" (HTTP {response.status_code})" if response is not None else ""
@@ -306,37 +315,30 @@ except requests.RequestException as exc:
     st.info("Las consultas se pausan al recibir HTTP 429 durante al menos 10 minutos, o más si Biwenger lo indica. Vuelve a abrir la app después de ese plazo. Recargar no elimina la pausa y no garantiza que el servidor haya levantado el límite.")
     st.stop()
 
-show_html(kpi_html(catalog_kpis(players)))
-show_html(note_html(
-    "Fotos y escudos salen del CDN público de Biwenger, sin peticiones extra a la API. "
-    "Plantilla, mercado, clasificación y tablón se reutilizan 10 minutos."
-))
-
-(
-    tab_clauses,
-    tab_active_market,
-    tab_team,
-    tab_chollos,
-    tab_moves,
-    tab_market,
-    tab_standings,
-    tab_scouting,
-    tab_economy,
-) = st.tabs(
-    [
-        "Cláusulas",
-        "Mercado activo (liga)",
-        "Mi plantilla",
-        "Chollos (recomendaciones)",
-        "Movimientos de liga",
-        "Catálogo LaLiga",
-        "Clasificación",
-        "Fichajes por usuario",
-        "Economía",
-    ]
+SECTIONS = [
+    "Cláusulas",
+    "Mercado",
+    "Plantilla",
+    "Chollos",
+    "Catálogo",
+    "Clasificación",
+    "Movimientos",
+    "Fichajes",
+    "Economía",
+]
+section = st.pills(
+    "Sección",
+    SECTIONS,
+    default="Cláusulas",
+    key="panel_section",
+    label_visibility="collapsed",
+    width="stretch",
 )
+if section is None:
+    section = "Cláusulas"
 
-with tab_market:
+if section == "Catálogo":
+    show_html(kpi_html(catalog_kpis(players)))
     st.subheader("Todos los jugadores de LaLiga")
     show_html(section_header("Mayores subidas de hoy"))
     show_html(render_riser_table(top_daily_risers(players)))
@@ -361,15 +363,26 @@ with tab_market:
     if team_filter:
         filtered = filtered[filtered["Equipo"].str.contains(team_filter, case=False, na=False)]
 
+    ordered = filtered.sort_values("Puntos", ascending=False)
+    compact_cols = [c for c in ["Foto", "Nombre", "Escudo", "Equipo", "Posición", "Precio", "Variación diaria", "Puntos"] if c in ordered.columns]
     show_table(
-        filtered.sort_values("Puntos", ascending=False),
+        ordered[compact_cols],
         money_columns=["Precio"],
         signed_money_columns=["Variación diaria"],
         trend_color_columns=["Variación diaria"],
-        height=600,
+        height=520,
     )
+    with st.expander("Todas las columnas del catálogo"):
+        show_table(
+            ordered,
+            money_columns=["Precio"],
+            signed_money_columns=["Variación diaria"],
+            trend_color_columns=["Variación diaria"],
+            height=520,
+        )
 
-with tab_chollos:
+if section == "Chollos":
+    show_html(kpi_html(catalog_kpis(players)))
     st.subheader("Recomendaciones (ratio puntos/precio + forma + dificultad rival)")
     st.caption(
         "v1: score = puntos por millón + bonus por forma reciente "
@@ -409,7 +422,7 @@ with tab_chollos:
 
 players_by_id = {p.id: p for p in players}
 
-with tab_team:
+if section == "Plantilla":
     st.subheader("Mi plantilla")
     try:
         settings = load_settings()
@@ -496,7 +509,7 @@ with tab_team:
     except Exception as exc:  # noqa: BLE001 — mostramos cualquier fallo de red/API tal cual
         st.error(f"Error consultando la API: {exc}")
 
-with tab_active_market:
+if section == "Mercado":
     st.subheader("Mercado activo de mi liga")
     st.caption("Jugadores en venta ahora mismo: libres del sistema o puestos por otros usuarios.")
     try:
@@ -572,6 +585,25 @@ with tab_active_market:
         if not rows:
             st.info("No hay jugadores en venta con ese filtro.")
         else:
+            show_html(render_market_cards([
+                {
+                    "photo": row.get("foto"),
+                    "name": row.get("name"),
+                    "position": row.get("position_name"),
+                    "team": row.get("team_name"),
+                    "shield": row.get("escudo"),
+                    "seller": row.get("vendedor"),
+                    "closes": row.get("cierra"),
+                    "action": row.get("accion"),
+                    "price": format_euro(row.get("price_venta")),
+                    "bid": (
+                        "Sugerida " + format_euro(row.get("puja_recomendada"))
+                        if row.get("puja_recomendada")
+                        else "Sin puja sugerida"
+                    ),
+                }
+                for row in sorted(rows, key=lambda item: item.get("score") or 0, reverse=True)
+            ]))
             market_df = pd.DataFrame(rows).rename(
             columns={
                 "foto": "Foto",
@@ -659,14 +691,9 @@ with tab_active_market:
     except Exception as exc:  # noqa: BLE001
         st.error(f"Error consultando la API: {exc}")
 
-with tab_clauses:
-    st.subheader("Cláusulas disponibles o próximas a desbloquear")
-    st.caption(
-        "Jugadores de OTROS usuarios de tu liga cuya cláusula ya se puede pagar "
-        "ahora mismo, o se podrá dentro del plazo que elijas. Se valoran igual "
-        "que el resto del dashboard: ratio puntos/precio, tendencia de precio y "
-        "comparación con el precio de mercado actual."
-    )
+if section == "Cláusulas":
+    st.subheader("Cláusulas")
+    st.caption("Primero lo que se abre pronto. El análisis de score queda debajo y solo se calcula si lo pides.")
     try:
         settings = load_settings()
         with st.spinner("Revisando las plantillas de todos los usuarios de tu liga..."):
@@ -702,106 +729,57 @@ with tab_clauses:
             return (opp.player.price or 0) >= min_millions * 1_000_000
 
         open_view = [o for o in open_now if _visible(o)]
-        show_html(section_header("Cláusulas ejecutables ahora"))
-        st.caption(f"{len(open_view)} jugadores con cláusula ejecutable")
-        show_html(render_clause_table(
-            [clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in open_view],
-            countdown=False,
-        ))
-
-        show_html(section_header("Próximas a poder ejecutarse"))
+        show_html(section_header("Se abren pronto"))
         max_hours = st.slider("Máximo de horas restantes", 1, 48, 48, key="clauses_max_hours")
         soon_view = [o for o in upcoming if _visible(o) and within_hours(o, max_hours)]
         st.caption(f"{len(soon_view)} cláusulas dentro del plazo. La cifra grande es el tiempo que falta.")
         show_html(render_soon_cards([clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in soon_view]))
-        show_html(render_clause_table(
-            [clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in soon_view],
-            countdown=True,
+
+        show_html(section_header("Ejecutables ahora"))
+        st.caption(f"{len(open_view)} jugadores con cláusula ejecutable")
+        show_html(render_open_cards(
+            [clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in open_view]
         ))
+        with st.expander("Ver tabla de cláusulas ejecutables"):
+            show_html(render_clause_table(
+                [clause_visual(o, owner_icons.get(o.owner_id), now_ts) for o in open_view],
+                countdown=False,
+            ))
 
         st.divider()
         show_html(section_header("Análisis: score, arbitraje y combinaciones"))
-        within_days = st.slider("Ver cláusulas que se desbloqueen dentro de (días)", 0, 15, 3)
-
-        with st.spinner("Valorando cláusulas con el histórico de precio..."):
-            opportunities = find_clause_opportunities(
-                rosters, players_by_id, my_id, within_days=within_days, now_ts=now_ts
-            )
-            score_opportunities(opportunities, load_player_price_history)
-
-        if not opportunities:
-            st.info(f"Ningún jugador de tus rivales tiene la cláusula pagable en los próximos {within_days} días.")
+        st.caption("El score usa el histórico de precio, cacheado 24 horas. No se pide hasta que lo abras.")
+        run_analysis = st.toggle("Calcular score y tendencias", value=False, key="clauses_run_analysis")
+        if not run_analysis:
+            st.info("Activa el cálculo para ver score, arbitraje y combinaciones. La cuenta atrás de arriba no necesita esa consulta.")
+            opportunities = []
         else:
-            col1, col2 = st.columns(2)
-            with col1:
-                position_options = ["Todas"] + list(POSITION_NAMES.values())
-                position_filter = st.selectbox("Posición", position_options, key="clauses_pos_filter")
-            with col2:
-                owner_options = ["Todos"] + sorted({o.owner_name for o in opportunities})
-                owner_filter = st.selectbox("Propietario actual", owner_options, key="clauses_owner_filter")
-
-            filtered_opps = opportunities
-            if position_filter != "Todas":
-                filtered_opps = [o for o in filtered_opps if o.player.position_name == position_filter]
-            if owner_filter != "Todos":
-                filtered_opps = [o for o in filtered_opps if o.owner_name == owner_filter]
-
-            rows = [
-                {
-                    "Foto": player_photo_url(o.player.id),
-                    "Jugador": o.player.name,
-                    "Escudo": team_shield_url(o.player.team_id),
-                    "Equipo": o.player.team_name,
-                    "Posición": o.player.position_name,
-                    "Precio mercado": o.player.price,
-                    "Cláusula": o.clause,
-                    "Beneficio inmediato": (o.player.price - o.clause) if o.player.price else None,
-                    "% vs. mercado": o.vs_market_pct,
-                    "Variación diaria (€)": o.trend_abs_per_day,
-                    "Tendencia media (%/día)": round(o.trend_pct_per_day, 2) if o.trend_pct_per_day is not None else None,
-                    "Disponible": availability_label(o.clause_locked_until, now_ts),
-                    "Score": o.score,
-                    "Recomendación": o.recomendacion,
-                    "Dueño actual": o.owner_name,
-                    "Puntos": o.player.points,
-                }
-                for o in filtered_opps
-            ]
-            if not rows:
-                st.info("Ningún jugador cumple estos filtros.")
-            else:
-                clauses_df = pd.DataFrame(rows).sort_values("Score", ascending=False, na_position="last")
-                st.caption(f"{len(filtered_opps)} de {len(opportunities)} oportunidades, ordenadas por score.")
-                show_table(
-                    clauses_df,
-                    money_columns=["Precio mercado", "Cláusula"],
-                    signed_money_columns=["Variación diaria (€)", "Beneficio inmediato"],
-                    trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)", "Beneficio inmediato"],
-                    pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
-                    height=550,
+            within_days = st.slider("Ver cláusulas que se desbloqueen dentro de (días)", 0, 15, 3)
+            with st.spinner("Valorando cláusulas con el histórico de precio..."):
+                opportunities = find_clause_opportunities(
+                    rosters, players_by_id, my_id, within_days=within_days, now_ts=now_ts
                 )
+                score_opportunities(opportunities, load_player_price_history)
 
-            st.divider()
-            st.markdown("#### Oportunidades de arbitraje (clausulazo especulativo)")
-            st.caption(
-                "Da igual si el jugador es bueno o no puntúa apenas: si la cláusula "
-                "está igual o por debajo del precio de mercado actual Y el precio "
-                "sube día a día, pagarla y vender al mercado al día siguiente deja "
-                "beneficio casi seguro. Es una estrategia de trading, no de "
-                "rendimiento futbolístico — respeta los filtros de arriba."
-            )
-            arbitrage_opps = [
-                o
-                for o in filtered_opps
-                if o.vs_market_pct is not None
-                and o.vs_market_pct <= 0
-                and o.trend_pct_per_day is not None
-                and o.trend_pct_per_day > 0
-            ]
-            if not arbitrage_opps:
-                st.info("Ninguna oportunidad de arbitraje con los filtros actuales.")
+        if run_analysis:
+            if not opportunities:
+                st.info(f"Ningún jugador de tus rivales tiene la cláusula pagable en los próximos {within_days} días.")
             else:
-                arb_rows = [
+                col1, col2 = st.columns(2)
+                with col1:
+                    position_options = ["Todas"] + list(POSITION_NAMES.values())
+                    position_filter = st.selectbox("Posición", position_options, key="clauses_pos_filter")
+                with col2:
+                    owner_options = ["Todos"] + sorted({o.owner_name for o in opportunities})
+                    owner_filter = st.selectbox("Propietario actual", owner_options, key="clauses_owner_filter")
+
+                filtered_opps = opportunities
+                if position_filter != "Todas":
+                    filtered_opps = [o for o in filtered_opps if o.player.position_name == position_filter]
+                if owner_filter != "Todos":
+                    filtered_opps = [o for o in filtered_opps if o.owner_name == owner_filter]
+
+                rows = [
                     {
                         "Foto": player_photo_url(o.player.id),
                         "Jugador": o.player.name,
@@ -813,161 +791,216 @@ with tab_clauses:
                         "Beneficio inmediato": (o.player.price - o.clause) if o.player.price else None,
                         "% vs. mercado": o.vs_market_pct,
                         "Variación diaria (€)": o.trend_abs_per_day,
-                        "Tendencia media (%/día)": round(o.trend_pct_per_day, 2),
-                        "Disponible": availability_label(o.clause_locked_until, now_ts),
-                        "Dueño actual": o.owner_name,
-                    }
-                    for o in arbitrage_opps
-                ]
-                arb_df = pd.DataFrame(arb_rows).sort_values("Tendencia media (%/día)", ascending=False)
-                show_table(
-                    arb_df,
-                    money_columns=["Cláusula", "Precio mercado", "Beneficio inmediato"],
-                    signed_money_columns=["Variación diaria (€)"],
-                    trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)"],
-                    pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
-                    height=350,
-                )
-
-            st.divider()
-            st.markdown("#### Mejor combinación: subida + score + descuento vs. mercado")
-            st.caption(
-                "Solo jugadores con el precio subiendo. Se ordenan por una "
-                "combinación de las tres señales (por posición relativa, no por "
-                "valor absoluto, para que ninguna mande sola por tener una escala "
-                "más grande): cuánto sube, qué buen ratio puntos/precio tiene la "
-                "cláusula, y cuánto más barata es que el precio de mercado. "
-                "'Posición combinada' más baja = mejor en las tres a la vez."
-            )
-            rising_opps = [
-                o
-                for o in filtered_opps
-                if o.trend_pct_per_day is not None
-                and o.trend_pct_per_day > 0
-                and o.score is not None
-                and o.vs_market_pct is not None
-            ]
-            if not rising_opps:
-                st.info("Ningún jugador con precio subiendo y datos suficientes con los filtros actuales.")
-            else:
-                combo_rows = [
-                    {
-                        "Foto": player_photo_url(o.player.id),
-                        "Jugador": o.player.name,
-                        "Escudo": team_shield_url(o.player.team_id),
-                        "Equipo": o.player.team_name,
-                        "Posición": o.player.position_name,
-                        "Precio mercado": o.player.price,
-                        "Cláusula": o.clause,
-                        "Beneficio inmediato": (o.player.price - o.clause) if o.player.price else None,
-                        "% vs. mercado": o.vs_market_pct,
-                        "Variación diaria (€)": o.trend_abs_per_day,
-                        "Tendencia media (%/día)": round(o.trend_pct_per_day, 2),
+                        "Tendencia media (%/día)": round(o.trend_pct_per_day, 2) if o.trend_pct_per_day is not None else None,
                         "Disponible": availability_label(o.clause_locked_until, now_ts),
                         "Score": o.score,
+                        "Recomendación": o.recomendacion,
                         "Dueño actual": o.owner_name,
+                        "Puntos": o.player.points,
                     }
-                    for o in rising_opps
+                    for o in filtered_opps
                 ]
-                combo_df = pd.DataFrame(combo_rows)
-                rank_subida = combo_df["Tendencia media (%/día)"].rank(ascending=False)
-                rank_score = combo_df["Score"].rank(ascending=False)
-                rank_descuento = combo_df["% vs. mercado"].rank(ascending=True)
-                combo_df["Posición combinada"] = (rank_subida + rank_score + rank_descuento).round(1)
-                combo_df = combo_df.sort_values("Posición combinada")
-                show_table(
-                    combo_df,
-                    money_columns=["Precio mercado", "Cláusula"],
-                    signed_money_columns=["Variación diaria (€)", "Beneficio inmediato"],
-                    trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)", "Beneficio inmediato"],
-                    pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
-                    height=400,
-                )
+                if not rows:
+                    st.info("Ningún jugador cumple estos filtros.")
+                else:
+                    clauses_df = pd.DataFrame(rows).sort_values("Score", ascending=False, na_position="last")
+                    st.caption(f"{len(filtered_opps)} de {len(opportunities)} oportunidades, ordenadas por score.")
+                    show_table(
+                        clauses_df,
+                        money_columns=["Precio mercado", "Cláusula"],
+                        signed_money_columns=["Variación diaria (€)", "Beneficio inmediato"],
+                        trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)", "Beneficio inmediato"],
+                        pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
+                        height=550,
+                    )
 
-            st.divider()
-            st.markdown("#### Punto de mira: casi rentable y subiendo fuerte")
-            st.caption(
-                "Jugadores cuya cláusula está ya muy pegada al precio de mercado "
-                "(poco 'Beneficio inmediato' si la pagases hoy) pero que sube de "
-                "precio rápido cada día: en poco tiempo la cláusula se quedará "
-                "claramente por debajo del mercado. Mismo criterio de 'posición "
-                "combinada' que la tabla anterior, pero combinando el beneficio "
-                "inmediato mínimo con la tendencia máxima."
-            )
-            tight_margin_opps = [o for o in rising_opps if o.player.price is not None]
-            if not tight_margin_opps:
-                st.info("Ningún jugador con precio subiendo y datos suficientes con los filtros actuales.")
-            else:
-                tight_rows = [
-                    {
-                        "Foto": player_photo_url(o.player.id),
-                        "Jugador": o.player.name,
-                        "Escudo": team_shield_url(o.player.team_id),
-                        "Equipo": o.player.team_name,
-                        "Posición": o.player.position_name,
-                        "Precio mercado": o.player.price,
-                        "Cláusula": o.clause,
-                        "Beneficio inmediato": o.player.price - o.clause,
-                        "% vs. mercado": o.vs_market_pct,
-                        "Variación diaria (€)": o.trend_abs_per_day,
-                        "Tendencia media (%/día)": round(o.trend_pct_per_day, 2),
-                        "Disponible": availability_label(o.clause_locked_until, now_ts),
-                        "Score": o.score,
-                        "Dueño actual": o.owner_name,
-                    }
-                    for o in tight_margin_opps
+                st.divider()
+                st.markdown("#### Oportunidades de arbitraje (clausulazo especulativo)")
+                st.caption(
+                    "Da igual si el jugador es bueno o no puntúa apenas: si la cláusula "
+                    "está igual o por debajo del precio de mercado actual Y el precio "
+                    "sube día a día, pagarla y vender al mercado al día siguiente deja "
+                    "beneficio casi seguro. Es una estrategia de trading, no de "
+                    "rendimiento futbolístico — respeta los filtros de arriba."
+                )
+                arbitrage_opps = [
+                    o
+                    for o in filtered_opps
+                    if o.vs_market_pct is not None
+                    and o.vs_market_pct <= 0
+                    and o.trend_pct_per_day is not None
+                    and o.trend_pct_per_day > 0
                 ]
-                tight_df = pd.DataFrame(tight_rows)
-                rank_beneficio = tight_df["Beneficio inmediato"].rank(ascending=True)
-                rank_tendencia = tight_df["Tendencia media (%/día)"].rank(ascending=False)
-                tight_df["Posición combinada"] = (rank_beneficio + rank_tendencia).round(1)
-                tight_df = tight_df.sort_values("Posición combinada")
-                show_table(
-                    tight_df,
-                    money_columns=["Precio mercado", "Cláusula"],
-                    signed_money_columns=["Variación diaria (€)", "Beneficio inmediato"],
-                    trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)", "Beneficio inmediato"],
-                    pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
-                    height=400,
-                )
+                if not arbitrage_opps:
+                    st.info("Ninguna oportunidad de arbitraje con los filtros actuales.")
+                else:
+                    arb_rows = [
+                        {
+                            "Foto": player_photo_url(o.player.id),
+                            "Jugador": o.player.name,
+                            "Escudo": team_shield_url(o.player.team_id),
+                            "Equipo": o.player.team_name,
+                            "Posición": o.player.position_name,
+                            "Precio mercado": o.player.price,
+                            "Cláusula": o.clause,
+                            "Beneficio inmediato": (o.player.price - o.clause) if o.player.price else None,
+                            "% vs. mercado": o.vs_market_pct,
+                            "Variación diaria (€)": o.trend_abs_per_day,
+                            "Tendencia media (%/día)": round(o.trend_pct_per_day, 2),
+                            "Disponible": availability_label(o.clause_locked_until, now_ts),
+                            "Dueño actual": o.owner_name,
+                        }
+                        for o in arbitrage_opps
+                    ]
+                    arb_df = pd.DataFrame(arb_rows).sort_values("Tendencia media (%/día)", ascending=False)
+                    show_table(
+                        arb_df,
+                        money_columns=["Cláusula", "Precio mercado", "Beneficio inmediato"],
+                        signed_money_columns=["Variación diaria (€)"],
+                        trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)"],
+                        pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
+                        height=350,
+                    )
 
-        with st.expander("¿Cómo se calcula esto? Limitaciones"):
-            st.markdown(
-                "- **Cláusula pagable**: se compara `owner.clauseLockedUntil` (fecha "
-                "hasta la que NADIE puede pagarla) con la fecha límite que elijas. "
-                "Arriba, la cuenta atrás muestra la fecha en hora de Madrid y el "
-                "tiempo que falta. Se excluyen tus propios jugadores — no tiene "
-                "sentido pagarte la cláusula a ti mismo.\n"
-                "- **Score**: el mismo motor de `analysis/engine.py` que en las "
-                "pestañas de Chollos y Mercado activo, aplicado al precio de la "
-                "cláusula en vez de al de catálogo.\n"
-                "- **% vs. mercado**: cuánto más (o menos) que el precio de catálogo "
-                "actual del jugador es la cláusula. Un dueño no puede evitar que "
-                "otro le pague la cláusula, así que este número no es negociable ni "
-                "cambia con la urgencia — es la mecánica 'clause: steal' de tu liga.\n"
-                "- **Recomendación 'Evitar (precio cayendo con fuerza)'**: mismo "
-                "corte que en el estimador de puja — un jugador cuyo precio se "
-                "desploma no es una ganga por muy barata que salga la cláusula.\n"
-                "- **Arbitraje**: 'Beneficio inmediato' = precio de mercado actual "
-                "menos la cláusula. Es lo que ganarías vendiendo el jugador al "
-                "mercado justo después de clausularlo, sin contar la subida "
-                "adicional de mañana (la tendencia apunta a que seguirá subiendo, "
-                "pero no está garantizado).\n"
-                "- **Posición combinada**: suma del puesto que ocupa cada jugador en "
-                "tres rankings por separado (subida de precio, score, descuento vs. "
-                "mercado) en vez de sumar los valores directamente — así ninguna de "
-                "las tres pesa más solo por tener números más grandes. Cuanto más "
-                "bajo, mejor está en las tres cosas a la vez.\n"
-                "- No se aplican aquí los topes de +12%/+20% ni del 40% del saldo "
-                "del estimador de puja: la cláusula es un precio fijo impuesto por "
-                "Biwenger, no algo que tú decidas cuánto ofrecer."
-            )
+                st.divider()
+                st.markdown("#### Mejor combinación: subida + score + descuento vs. mercado")
+                st.caption(
+                    "Solo jugadores con el precio subiendo. Se ordenan por una "
+                    "combinación de las tres señales (por posición relativa, no por "
+                    "valor absoluto, para que ninguna mande sola por tener una escala "
+                    "más grande): cuánto sube, qué buen ratio puntos/precio tiene la "
+                    "cláusula, y cuánto más barata es que el precio de mercado. "
+                    "'Posición combinada' más baja = mejor en las tres a la vez."
+                )
+                rising_opps = [
+                    o
+                    for o in filtered_opps
+                    if o.trend_pct_per_day is not None
+                    and o.trend_pct_per_day > 0
+                    and o.score is not None
+                    and o.vs_market_pct is not None
+                ]
+                if not rising_opps:
+                    st.info("Ningún jugador con precio subiendo y datos suficientes con los filtros actuales.")
+                else:
+                    combo_rows = [
+                        {
+                            "Foto": player_photo_url(o.player.id),
+                            "Jugador": o.player.name,
+                            "Escudo": team_shield_url(o.player.team_id),
+                            "Equipo": o.player.team_name,
+                            "Posición": o.player.position_name,
+                            "Precio mercado": o.player.price,
+                            "Cláusula": o.clause,
+                            "Beneficio inmediato": (o.player.price - o.clause) if o.player.price else None,
+                            "% vs. mercado": o.vs_market_pct,
+                            "Variación diaria (€)": o.trend_abs_per_day,
+                            "Tendencia media (%/día)": round(o.trend_pct_per_day, 2),
+                            "Disponible": availability_label(o.clause_locked_until, now_ts),
+                            "Score": o.score,
+                            "Dueño actual": o.owner_name,
+                        }
+                        for o in rising_opps
+                    ]
+                    combo_df = pd.DataFrame(combo_rows)
+                    rank_subida = combo_df["Tendencia media (%/día)"].rank(ascending=False)
+                    rank_score = combo_df["Score"].rank(ascending=False)
+                    rank_descuento = combo_df["% vs. mercado"].rank(ascending=True)
+                    combo_df["Posición combinada"] = (rank_subida + rank_score + rank_descuento).round(1)
+                    combo_df = combo_df.sort_values("Posición combinada")
+                    show_table(
+                        combo_df,
+                        money_columns=["Precio mercado", "Cláusula"],
+                        signed_money_columns=["Variación diaria (€)", "Beneficio inmediato"],
+                        trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)", "Beneficio inmediato"],
+                        pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
+                        height=400,
+                    )
+
+                st.divider()
+                st.markdown("#### Punto de mira: casi rentable y subiendo fuerte")
+                st.caption(
+                    "Jugadores cuya cláusula está ya muy pegada al precio de mercado "
+                    "(poco 'Beneficio inmediato' si la pagases hoy) pero que sube de "
+                    "precio rápido cada día: en poco tiempo la cláusula se quedará "
+                    "claramente por debajo del mercado. Mismo criterio de 'posición "
+                    "combinada' que la tabla anterior, pero combinando el beneficio "
+                    "inmediato mínimo con la tendencia máxima."
+                )
+                tight_margin_opps = [o for o in rising_opps if o.player.price is not None]
+                if not tight_margin_opps:
+                    st.info("Ningún jugador con precio subiendo y datos suficientes con los filtros actuales.")
+                else:
+                    tight_rows = [
+                        {
+                            "Foto": player_photo_url(o.player.id),
+                            "Jugador": o.player.name,
+                            "Escudo": team_shield_url(o.player.team_id),
+                            "Equipo": o.player.team_name,
+                            "Posición": o.player.position_name,
+                            "Precio mercado": o.player.price,
+                            "Cláusula": o.clause,
+                            "Beneficio inmediato": o.player.price - o.clause,
+                            "% vs. mercado": o.vs_market_pct,
+                            "Variación diaria (€)": o.trend_abs_per_day,
+                            "Tendencia media (%/día)": round(o.trend_pct_per_day, 2),
+                            "Disponible": availability_label(o.clause_locked_until, now_ts),
+                            "Score": o.score,
+                            "Dueño actual": o.owner_name,
+                        }
+                        for o in tight_margin_opps
+                    ]
+                    tight_df = pd.DataFrame(tight_rows)
+                    rank_beneficio = tight_df["Beneficio inmediato"].rank(ascending=True)
+                    rank_tendencia = tight_df["Tendencia media (%/día)"].rank(ascending=False)
+                    tight_df["Posición combinada"] = (rank_beneficio + rank_tendencia).round(1)
+                    tight_df = tight_df.sort_values("Posición combinada")
+                    show_table(
+                        tight_df,
+                        money_columns=["Precio mercado", "Cláusula"],
+                        signed_money_columns=["Variación diaria (€)", "Beneficio inmediato"],
+                        trend_color_columns=["Tendencia media (%/día)", "Variación diaria (€)", "Beneficio inmediato"],
+                        pct_columns=["% vs. mercado", "Tendencia media (%/día)"],
+                        height=400,
+                    )
+
+            with st.expander("¿Cómo se calcula esto? Limitaciones"):
+                st.markdown(
+                    "- **Cláusula pagable**: se compara `owner.clauseLockedUntil` (fecha "
+                    "hasta la que NADIE puede pagarla) con la fecha límite que elijas. "
+                    "Arriba, la cuenta atrás muestra la fecha en hora de Madrid y el "
+                    "tiempo que falta. Se excluyen tus propios jugadores — no tiene "
+                    "sentido pagarte la cláusula a ti mismo.\n"
+                    "- **Score**: el mismo motor de `analysis/engine.py` que en las "
+                    "pestañas de Chollos y Mercado activo, aplicado al precio de la "
+                    "cláusula en vez de al de catálogo.\n"
+                    "- **% vs. mercado**: cuánto más (o menos) que el precio de catálogo "
+                    "actual del jugador es la cláusula. Un dueño no puede evitar que "
+                    "otro le pague la cláusula, así que este número no es negociable ni "
+                    "cambia con la urgencia — es la mecánica 'clause: steal' de tu liga.\n"
+                    "- **Recomendación 'Evitar (precio cayendo con fuerza)'**: mismo "
+                    "corte que en el estimador de puja — un jugador cuyo precio se "
+                    "desploma no es una ganga por muy barata que salga la cláusula.\n"
+                    "- **Arbitraje**: 'Beneficio inmediato' = precio de mercado actual "
+                    "menos la cláusula. Es lo que ganarías vendiendo el jugador al "
+                    "mercado justo después de clausularlo, sin contar la subida "
+                    "adicional de mañana (la tendencia apunta a que seguirá subiendo, "
+                    "pero no está garantizado).\n"
+                    "- **Posición combinada**: suma del puesto que ocupa cada jugador en "
+                    "tres rankings por separado (subida de precio, score, descuento vs. "
+                    "mercado) en vez de sumar los valores directamente — así ninguna de "
+                    "las tres pesa más solo por tener números más grandes. Cuanto más "
+                    "bajo, mejor está en las tres cosas a la vez.\n"
+                    "- No se aplican aquí los topes de +12%/+20% ni del 40% del saldo "
+                    "del estimador de puja: la cláusula es un precio fijo impuesto por "
+                    "Biwenger, no algo que tú decidas cuánto ofrecer."
+                )
     except RuntimeError as exc:
         st.warning(f"Configura tu .env para ver esto: {exc}")
     except Exception as exc:  # noqa: BLE001
         st.error(f"Error consultando la API: {exc}")
 
-with tab_standings:
+if section == "Clasificación":
     st.subheader("Clasificación de la liga")
     try:
         settings = load_settings()
@@ -1011,7 +1044,7 @@ with tab_standings:
     except Exception as exc:  # noqa: BLE001
         st.error(f"Error consultando la API: {exc}")
 
-with tab_moves:
+if section == "Movimientos":
     st.subheader("Histórico de fichajes de mi liga")
     st.caption(
         "Todas las operaciones reales de la temporada: fichajes directos, "
@@ -1057,7 +1090,7 @@ with tab_moves:
     except Exception as exc:  # noqa: BLE001
         st.error(f"Error consultando la API: {exc}")
 
-with tab_scouting:
+if section == "Fichajes":
     st.subheader("Fichajes por usuario")
     st.caption(
         "Qué compra y vende cada rival de tu liga esta temporada, y qué "
@@ -1153,32 +1186,38 @@ with tab_scouting:
     except Exception as exc:  # noqa: BLE001
         st.error(f"Error consultando la API: {exc}")
 
-with tab_economy:
+if section == "Economía":
     st.subheader("Economía de la liga")
     st.caption("Saldo estimado = 40.000.000 € − plantilla inicial + bonus + ventas − compras − blindajes.")
     if st.button("Actualizar economía", key="refresh_economy"):
         load_player_price_history.clear()
+        load_round_results_response.clear()
+        load_movements_response.clear()
+        load_rosters_response.clear()
+        load_standings_response.clear()
+        load_market_response.clear()
+        load_my_team_response.clear()
     try:
         settings = load_settings()
-        client = get_authed_client(settings.email, settings.password, settings.league_id)
-        round_events = client.get_round_results()
+        email, password, league_id = settings.email, settings.password, settings.league_id
+        round_events = load_round_results_response(email, password, league_id)
         bonuses_by_user = round_bonuses_by_user(round_events)
-        moves = client.get_all_league_movements()
+        moves = load_movements_response(email, password, league_id, 50, 200)
         costs_by_user = clause_costs_by_user(moves, players_by_id)
         users_activity = build_user_activity(moves, players_by_id)
-        for entry in client.get_league_standings().get("data", {}).get("standings", []):
+        roster_payloads, my_id, standings_resp = load_rosters_response(email, password, league_id)
+        for entry in standings_resp.get("data", {}).get("standings", []):
             users_activity.setdefault(entry["id"], UserActivity(entry["id"], entry["name"]))
-        my_id = client.league_user_id
-        my_real_balance = client.get_market().get("data", {}).get("status", {}).get("balance")
+        my_real_balance = load_market_response(email, password, league_id).get("data", {}).get("status", {}).get("balance")
         users_activity.setdefault(my_id, UserActivity(my_id, "Mi cuenta"))
         rosters = {}
         roster_errors = {}
         for uid in users_activity:
-            try:
-                response = client.get_my_team() if uid == my_id else client.get_other_user_roster(uid)
-                rosters[uid] = response["data"]["players"]
-            except Exception as exc:
-                roster_errors[uid] = str(exc)
+            payload = roster_payloads.get(uid)
+            if payload is None:
+                roster_errors[uid] = "Plantilla no disponible"
+                continue
+            rosters[uid] = payload.get("players", [])
         # No depender de que nuestra cuenta conserve jugadores del reparto.
         start_dates = [find_season_start_date(roster) for roster in rosters.values()]
         season_start_date = min((date for date in start_dates if date is not None), default=None)

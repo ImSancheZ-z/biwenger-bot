@@ -18,25 +18,24 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 [data-testid="stAppViewContainer"] > section,
 [data-testid="stMain"] { background-color: #F0F2F5 !important; }
 [data-testid="stHeader"] { background: transparent !important; }
-.block-container { background: #F0F2F5 !important; padding-top: 1.4rem; }
+.block-container { background: #F0F2F5 !important; padding-top: 0.8rem; padding-bottom: 2.5rem; max-width: 1180px; }
 
 .main-header {
-    background: linear-gradient(135deg, #eef2ff, #ffffff);
-    border: 1px solid #DDE1E9;
-    border-radius: 16px;
-    padding: 28px 36px;
-    margin-bottom: 18px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    background: #ffffff;
+    border: 1px solid #D5DBE6;
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
 }
 .main-header h1 {
     font-family: 'Barlow Condensed', sans-serif;
-    font-size: 2.4rem;
+    font-size: 2rem;
     font-weight: 700;
-    color: #1A2232;
+    color: #142033;
     margin: 0;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.3px;
 }
-.main-header .subtitle { color: #6B7A99; font-size: 0.9rem; margin-top: 4px; }
+.main-header .subtitle { color: #3E4C63; font-size: 0.88rem; margin-top: 2px; }
 
 .kpi-row { display: flex; gap: 14px; margin-bottom: 8px; flex-wrap: wrap; }
 .kpi-card {
@@ -49,14 +48,14 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     box-shadow: 0 1px 2px rgba(0,0,0,0.04);
 }
 .kpi-card .kpi-label {
-    font-size: 0.72rem; font-weight: 600; letter-spacing: 1px;
-    text-transform: uppercase; color: #6B7A99; margin-bottom: 6px;
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.6px;
+    text-transform: uppercase; color: #3E4C63; margin-bottom: 6px;
 }
 .kpi-card .kpi-value {
     font-family: 'Barlow Condensed', sans-serif;
     font-size: 1.9rem; font-weight: 700; color: #1A2232; line-height: 1;
 }
-.kpi-card .kpi-sub { font-size: 0.78rem; color: #6B7A99; margin-top: 4px; }
+.kpi-card .kpi-sub { font-size: 0.78rem; color: #3E4C63; margin-top: 4px; }
 
 .stTabs [data-baseweb="tab-list"],
 .stTabs [role="tablist"] {
@@ -138,10 +137,21 @@ img.owner-avatar {
     vertical-align: middle; margin-right: 6px;
 }
 .soon-grid { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 16px; }
-.soon-card {
-    background: #fff; border: 1px solid #DDE1E9; border-radius: 12px;
-    padding: 14px 16px; display: flex; gap: 12px; align-items: center;
-    flex: 1; min-width: 280px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+.soon-card, .player-card {
+    background: #fff; border: 1px solid #D5DBE6; border-radius: 12px;
+    padding: 12px 14px; display: flex; gap: 12px; align-items: center;
+    flex: 1 1 280px; min-width: min(100%, 280px);
+}
+.player-card .meta { min-width: 0; }
+.player-card .price {
+    margin-left: auto; text-align: right;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 1.35rem; font-weight: 700; color: #142033; line-height: 1.1;
+}
+.player-card .price small { display: block; font-family: Inter, sans-serif; font-size: 0.75rem; font-weight: 600; color: #3E4C63; }
+.open-pill {
+    display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px;
+    background: #e7f6ee; color: #0f6b43; font-size: 0.75rem; font-weight: 700;
 }
 .soon-card .count {
     margin-left: auto; text-align: right;
@@ -153,10 +163,18 @@ img.owner-avatar {
     font-size: 1.2rem; font-weight: 700; color: #3B7BF5;
 }
 @media (max-width: 768px) {
-    .main-header { padding: 18px !important; }
-    .main-header h1 { font-size: 1.85rem !important; }
-    .kpi-card { min-width: calc(50% - 8px); }
-    .player-table { min-width: 760px; }
+    .block-container { padding-left: 0.7rem !important; padding-right: 0.7rem !important; }
+    .main-header { padding: 12px 14px !important; }
+    .main-header h1 { font-size: 1.55rem !important; }
+    .kpi-row { gap: 8px; }
+    .kpi-card { min-width: calc(50% - 8px); padding: 12px; }
+    .kpi-card .kpi-value { font-size: 1.45rem; }
+    .soon-card, .player-card { flex-basis: 100%; }
+    .section-header { font-size: 1.25rem; }
+    div[data-testid="stMarkdownContainer"]:has(.player-table) { overflow-x: auto; }
+    .player-table { min-width: 640px; font-size: 0.8rem; }
+    .player-table th, .player-table td { padding: 8px 10px; }
+    [data-testid="stPills"] button { min-height: 44px; }
 }
 </style>
 """
@@ -248,6 +266,62 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
     head = "".join("<th></th>" if header == "" else f"<th>{_esc(header)}</th>" for header in headers)
     body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
     return f'<div class="table-wrap"><table class="player-table"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def render_open_cards(items: list[dict]) -> str:
+    """Tarjetas de cláusulas ya ejecutables. En el móvil sustituyen a la tabla ancha."""
+    if not items:
+        return '<p class="cell-muted">Ninguna cláusula rival está ejecutable con estos filtros.</p>'
+    cards = []
+    for item in items:
+        cards.append(
+            '<div class="player-card">'
+            + photo_img(item.get("photo"), item.get("name") or "", large=True)
+            + '<div class="meta"><div><strong class="cell-primary">'
+            + _esc(item.get("name"))
+            + "</strong> "
+            + position_badge(item.get("position"))
+            + '</div><div class="cell-muted">'
+            + shield_name(item.get("team"), item.get("shield"))
+            + " · "
+            + owner_name(item.get("owner"), item.get("owner_icon"))
+            + '</div><span class="open-pill">Ejecutable ahora</span></div>'
+            + '<div class="price">'
+            + _esc(item.get("clause"))
+            + "<small>valor "
+            + _esc(item.get("price"))
+            + "</small></div></div>"
+        )
+    return '<div class="soon-grid">' + "".join(cards) + "</div>"
+
+
+def render_market_cards(items: list[dict]) -> str:
+    if not items:
+        return '<p class="cell-muted">No hay jugadores en venta con ese filtro.</p>'
+    cards = []
+    for item in items:
+        cards.append(
+            '<div class="player-card">'
+            + photo_img(item.get("photo"), item.get("name") or "", large=True)
+            + '<div class="meta"><div><strong class="cell-primary">'
+            + _esc(item.get("name"))
+            + "</strong> "
+            + position_badge(item.get("position"))
+            + '</div><div class="cell-muted">'
+            + shield_name(item.get("team"), item.get("shield"))
+            + " · "
+            + _esc(item.get("seller"))
+            + '</div><div class="cell-date">Cierra '
+            + _esc(item.get("closes"))
+            + " · "
+            + _esc(item.get("action"))
+            + '</div></div><div class="price">'
+            + _esc(item.get("price"))
+            + "<small>"
+            + _esc(item.get("bid"))
+            + "</small></div></div>"
+        )
+    return '<div class="soon-grid">' + "".join(cards) + "</div>"
 
 
 def render_soon_cards(items: list[dict]) -> str:

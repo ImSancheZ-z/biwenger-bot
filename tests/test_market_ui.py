@@ -7,8 +7,8 @@ from streamlit.testing.v1 import AppTest
 class MarketUITests(unittest.TestCase):
     def test_catalog_failure_stops_without_traceback_or_retry_button(self):
         source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-        start = source.index("try:\n    players = load_players()")
-        block = source[start:source.index("with tab_market:", start)]
+        start = source.index("try:\n    with st.spinner(")
+        block = source[start:source.index('if section == "Catálogo":', start)]
         preamble = '''
 import streamlit as st
 import requests

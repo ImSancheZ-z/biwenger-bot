@@ -103,6 +103,12 @@ snapshot** de GitHub Actions).
 streamlit run app.py
 ```
 
+El panel abre en Cláusulas y solo carga la sección elegida. La versión
+anterior a este rediseño queda en la etiqueta git `v1-estable` (commit de
+`master` en producción). Para volver atrás sin tocar el historial de
+`master`: desplegar esa etiqueta, o usar el botón Revert de la pull request
+cuando ya esté fusionada.
+
 Pestañas:
 - **Catálogo LaLiga**: todos los jugadores de LaLiga, filtrable por
   posición/estado/equipo, con foto, escudo y la variación diaria oficial.
