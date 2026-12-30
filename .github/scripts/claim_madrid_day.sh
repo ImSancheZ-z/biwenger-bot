@@ -155,11 +155,24 @@ claim_day() {
       # --only evita llevarse otros ficheros que hubiera en el index.
       git add -- "$marker"
       git commit -m "$subject $today" --only -- "$marker"
-      if git push origin "HEAD:${branch}"; then
+      push_log="$(mktemp)"
+      if git push origin "HEAD:${branch}" >"$push_log" 2>&1; then
+        cat "$push_log"
+        # Dos reservas en el mismo segundo pueden crear el mismo commit.
+        # El segundo push responde "Everything up-to-date" y no ha ganado.
+        if [ "$event" != "workflow_dispatch" ] && grep -q "Everything up-to-date" "$push_log"; then
+          echo "Otro run ya reservó $today. No se llama a la API."
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          rm -f "$push_log"
+          exit 0
+        fi
+        rm -f "$push_log"
         echo "Reservado $today en $marker."
         claimed=1
         break
       fi
+      cat "$push_log"
+      rm -f "$push_log"
       echo "No se pudo reservar (intento ${attempt}). Otro push ganó la carrera; se reintenta."
       attempt=$((attempt + 1))
       sleep "$attempt"
