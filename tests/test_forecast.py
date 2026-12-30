@@ -1,6 +1,6 @@
 import unittest
 
-from analysis.forecast import backtest_recent_form, forecast_player, play_chance
+from analysis.forecast import backtest_recent_form, backtest_saved_model, forecast_player, play_chance
 from analysis.lineup import best_formation, suggest_lineup
 from biwenger.parse import parse_players
 
@@ -52,6 +52,21 @@ class ForecastTests(unittest.TestCase):
         self.assertIn("en casa", available.explanation)
         self.assertIn("Rival", available.explanation)
 
+    def test_short_history_moves_toward_the_position_average(self):
+        raw = forecast_player(make_player(points=8, playedHome=1, playedAway=0, fitness=[8]))
+        adjusted = forecast_player(
+            make_player(points=8, playedHome=1, playedAway=0, fitness=[8]),
+            prior=3.0,
+        )
+        self.assertLess(adjusted.expected_points, raw.expected_points)
+        self.assertIn("puesto", adjusted.explanation)
+
+    def test_saved_backtest_beats_the_previous_average(self):
+        result = backtest_saved_model()
+        self.assertGreaterEqual(result["n"], 300)
+        self.assertLess(result["mae_despues"], result["mae_antes"])
+        self.assertEqual(result["mae_antes"], 2.46)
+
     def test_backtest_beats_predicting_zero(self):
         result = backtest_recent_form([[8, 6, 7, 5], [2, 3, 2, 4], [5, 5]])
         self.assertEqual(result["n"], 2)
@@ -80,6 +95,8 @@ class LineupTests(unittest.TestCase):
         self.assertEqual(positions.count(4), 2)
         self.assertNotIn("Lesionado", [item["player"].name for item in suggestion["players"]])
         self.assertTrue(all(item["why"] for item in suggestion["players"]))
+        self.assertIsNotNone(suggestion["captain"])
+        self.assertIn(suggestion["captain"].id, [item["player"].id for item in suggestion["players"]])
 
     def test_incomplete_squad_reports_missing_positions(self):
         suggestion = suggest_lineup(self.squad()[:2], "4-3-3")

@@ -115,8 +115,12 @@ Pestañas:
   Las tarjetas muestran foto, nombre, escudo, puesto, precio, aviso de
   estado, % de jugar y puntos esperados. El resto (explicación, rango,
   lesión) está en **Ver más**. Arriba, las doce mayores subidas de hoy.
+  El % de jugar usa solo Biwenger: LaLiga Expert y Betora prohíben
+  reutilizar sus alineaciones, así que el panel no las descarga.
 - **Chollos (recomendaciones)**: ranking por el motor de `analysis/engine.py`.
-- **Mi plantilla**: alineación actual, cláusulas y qué jugadores tienes en venta.
+- **Mi plantilla**: alineación actual, once sugerido, capitán sugerido,
+  cláusulas y qué jugadores tienes en venta. El once y el capitán solo se
+  proponen: no se cambia nada en Biwenger.
 - **Mercado activo (liga)**: jugadores en venta ahora mismo en tu liga
   (libres del sistema o de otros usuarios), con ratio puntos/precio, y tus
   ofertas de compra pendientes.

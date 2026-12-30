@@ -58,11 +58,15 @@ def suggest_lineup(players: list[Player], formation: str, forecasts: dict[int, M
     if coaches:
         coach = max(coaches, key=lambda player: forecasts[player.id].expected_points)
     total = round(sum(item["forecast"].expected_points for item in picked), 1)
+    captain = None
+    if picked:
+        captain = max(picked, key=lambda item: item["forecast"].expected_points)["player"]
     return {
         "formation": formation,
         "players": picked,
         "bench": bench,
         "coach": coach,
+        "captain": captain,
         "missing": missing,
         "expected_points": total,
         "complete": not missing,

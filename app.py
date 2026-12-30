@@ -30,7 +30,7 @@ from analysis.bidding import (
     recommend_bid,
 )
 from analysis.clauses import find_clause_opportunities, score_opportunities
-from analysis.forecast import forecast_player
+from analysis.forecast import SOURCE_NOTE, forecast_players
 from analysis.lineup import FORMATIONS, best_formation, suggest_lineup
 from analysis.present import (
     availability_label,
@@ -178,6 +178,9 @@ def with_forecast(item: dict, forecast) -> dict:
     item["expected"] = f"{forecast.expected_points:.1f} pts"
     item["explanation"] = forecast.explanation
     item["range"] = f"{forecast.low:.1f}–{forecast.high:.1f} pts"
+    extra = list(item.get("more") or [])
+    extra.append(SOURCE_NOTE)
+    item["more"] = extra
     return item
 
 
@@ -222,7 +225,7 @@ def load_players():
 @st.cache_data(ttl=600)
 def load_forecasts():
     """Predicciones de la próxima jornada. No añade peticiones: usa el catálogo ya cacheado."""
-    return {player.id: forecast_player(player) for player in parse_players(load_competition_data())}
+    return forecast_players(parse_players(load_competition_data()))
 
 
 @st.cache_resource(ttl=1800)
@@ -405,6 +408,7 @@ if section == "Catálogo":
         }, forecast))
     if len(ordered) > 40:
         st.caption(f"Mostrando 40 de {len(ordered)}. Afina el filtro para ver a un jugador concreto.")
+    st.caption("El % de jugar sale solo de Biwenger. Las webs de alineaciones no permiten reutilizar sus datos.")
     show_html(render_player_cards(cards))
     with st.expander("Tabla completa del catálogo"):
         show_table(
@@ -482,6 +486,7 @@ if section == "Plantilla":
             }
         ).drop(columns=["id", "position", "clause_locked_until"])
         st.caption(f"Alineación guardada en Biwenger: {team_data.get('lineup', {}).get('type', '?')}. El once de abajo es solo una sugerencia: no se cambia nada en tu cuenta.")
+        st.caption("El % de jugar sale solo de Biwenger. Las webs de alineaciones no permiten reutilizar sus datos.")
         forecasts = load_forecasts()
         squad_players = [players_by_id[row["id"]] for row in rows if row.get("id") in players_by_id]
         squad_cards = []
@@ -509,7 +514,13 @@ if section == "Plantilla":
             st.warning("No hay jugadores disponibles para completar esta formación: faltan " + ", ".join(suggestion["missing"]) + ".")
         else:
             st.caption(f"Formación {suggestion['formation']} · {suggestion['expected_points']:.1f} puntos esperados en total.")
+        if suggestion.get("captain"):
+            st.caption(
+                f"Capitán sugerido: {suggestion['captain'].name}. "
+                "Solo cuenta si tu liga usa capitán. No se cambia nada en Biwenger."
+            )
         lineup_cards = []
+        captain_id = suggestion["captain"].id if suggestion.get("captain") else None
         for item in suggestion["players"]:
             player = item["player"]
             forecast = item["forecast"]
@@ -521,7 +532,9 @@ if section == "Plantilla":
                 "shield": team_shield_url(player.team_id),
                 "price": format_millions(player.price),
             }, forecast)
-            card["more"] = [item["why"]]
+            card["more"] = [item["why"]] + list(card.get("more") or [])
+            if player.id == captain_id:
+                card["pill"] = "Capitán"
             lineup_cards.append(card)
         show_html(render_player_cards(lineup_cards))
         if suggestion["coach"]:
