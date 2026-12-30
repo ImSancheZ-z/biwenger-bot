@@ -75,7 +75,7 @@ class EconomyUITests(unittest.TestCase):
     def test_missing_rosters_and_empty_history_do_not_break_tab(self):
         from streamlit.testing.v1 import AppTest
         source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-        block = source[source.index("with tab_economy:"):source.index("\nst.divider()\nwith Storage()", source.index("with tab_economy:"))]
+        block = source[source.index('if section == "Economía":'):source.index("\nst.divider()\nwith Storage()", source.index('if section == "Economía":'))]
         preamble = """
 import streamlit as st
 import pandas as pd
@@ -94,10 +94,31 @@ client.get_my_team.side_effect = RuntimeError('Roster unavailable')
 load_settings = lambda: SimpleNamespace(email='', password='', league_id='1')
 get_authed_client = lambda *args: client
 load_player_price_history = Mock()
+load_round_results_response = lambda *args: client.get_round_results()
+load_movements_response = lambda *args: client.get_all_league_movements()
+load_standings_response = lambda *args: client.get_league_standings()
+load_market_response = lambda *args: client.get_market()
+def load_rosters_response(*args):
+    standings = client.get_league_standings()
+    my_id = client.league_user_id
+    rosters = {}
+    try:
+        rosters[my_id] = client.get_my_team()['data']
+    except Exception:
+        pass
+    for entry in standings.get('data', {}).get('standings', []):
+        uid = entry['id']
+        if uid == my_id or uid in rosters:
+            continue
+        try:
+            rosters[uid] = client.get_other_user_roster(uid)['data']
+        except Exception:
+            pass
+    return rosters, my_id, standings
 players_by_id = {}
 format_euro = lambda value: '-' if value is None or pd.isna(value) else str(value)
 style_money = lambda df, columns: df
-(tab_economy,) = st.tabs(['Economia'])
+section = "Economía"
 """
         app = AppTest.from_string(preamble + block).run(timeout=15)
         self.assertEqual(len(app.exception), 0)
